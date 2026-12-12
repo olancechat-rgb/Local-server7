@@ -16,7 +16,11 @@ actionable text such as *“Port 80 is already used by httpd (C:\laragon\…\htt
 
 | Method | Arguments | Returns |
 | --- | --- | --- |
-| `app.bootstrap` | — | settings, services snapshot, runtimes scan, auth state, sites, apps, catalogue, portable paths, platform stats, about |
+| `app.bootstrap` | — | settings, services snapshot, runtimes scan, install state, sites, apps, catalogue, portable paths, platform stats, about |
+| `phpmyadmin.state` | — | `{ installed, managed, version, dir, label, source, url, download }` |
+| `phpmyadmin.install` | `{ zip? }` | downloads (or unpacks `zip`), writes `config.inc.php`, creates the storage database, publishes `/__db/` |
+| `phpmyadmin.refresh` | — | rewrites `config.inc.php` for the current port/password |
+| `app.installInfo` / `app.uninstall` | — | uninstaller path and launch (the app quits first) |
 | `stats.read` | — | app footprint (MB, CPU %, process count) + system CPU/RAM |
 | `dashboard.read` | — | services snapshot + stats in one round trip |
 
@@ -122,7 +126,6 @@ Ids: `apache`, `nginx`, `mysql`, `phpfcgi`, `mailpit`.
 | `logs.list` | — | log files with sizes |
 | `logs.tail` / `logs.app` | `{ name, lines }` | tail of a service log / the app log |
 | `dialog.pickFolder` | `{ title? }` | native folder picker |
-| `auth.state` / `auth.login` / `auth.logout` | `{ email, password }` | licence state (bypassed when auth is disabled) |
 | `window.minimize` / `maximize` / `hide` / `close` | — | frameless window controls |
 
 ## Events pushed to the renderer

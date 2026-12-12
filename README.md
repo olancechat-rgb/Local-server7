@@ -79,7 +79,7 @@ usr/state.json          pids of services this app started (crash recovery)
 | Web server | Apache (mod_php when the PHP build is thread-safe, FastCGI otherwise) or Nginx + `php-cgi`; config-test output, per-site access/error logs |
 | PHP | Multiple builds discovered or installed, managed `php.ini` per version, extension checkboxes, memory/upload/execution limits, switching restarts only what is needed |
 | Sites & domains | `www/<name>` → `name.test` vhost, framework detection (Laravel/Symfony/CI4/WordPress/static), per-site PHP version, HTTPS vhost, hosts entries |
-| Databases | **phpMyAdmin 5.2 built in** — one click installs it into `bin/apps/phpMyAdmin`, writes `config.inc.php` for this instance and serves it at `http://localhost/__db/`; a Laragon/XAMPP copy is used when there is no managed one. Plus a database list with size, table grid, SQL runner with a result grid, new/drop database, dump-all backups and restore |
+| Databases | **phpMyAdmin 5.2 ships with the app** in `bin/apps/phpMyAdmin` — the app writes `config.inc.php` for this machine (port, root user, temp dir), creates its own configuration storage (bookmarks, relations, designer, query history) and serves it at `http://localhost/__db/`. A zip you already have can be installed offline, and a Laragon/XAMPP copy is used when there is no managed one. Plus a database list with size, table grid, SQL runner with a result grid, new/drop database, dump-all backups and restore |
 | Quick Apps | WordPress (salts + wp-config), Laravel (`.env`, `APP_KEY`, `storage:link`), Symfony, CodeIgniter 4, Next.js, or any ZIP/Git template in `apps.json` |
 | Tools | Port Doctor (owner, “this app” vs “conflict”, free port), hosts editor, PATH manager, log viewer with follow, certificate regeneration, terminal with the stack on `PATH` |
 | Signing | `scripts/build-installer.ps1` builds and signs in one step; `scripts/sign.ps1` works with a PFX, a store thumbprint or a self-signed test certificate |
@@ -119,7 +119,8 @@ npm start
 
 - Windows 10/11 x64. WebView2 is **not** required (Chromium ships with the app).
 - Runtimes are discovered from `bin/`, Laragon, XAMPP, Wamp or folders added in **Preferences** —
-  nothing is bundled, which keeps the download under 100 MB.
+  no server binaries are bundled (phpMyAdmin is, so the database UI works offline), which keeps the
+  download at about 81 MB.
 
 ## Development
 
@@ -173,8 +174,8 @@ node scripts/package-portable.mjs
   explanation instead of silently serving another version. Nginx accepts every build.
 - Port 80/443 may belong to another stack (Laragon is common). The app reports the owning executable
   and offers a free port instead of pretending to serve.
-- The cloud catalogue ships placeholders; publish your own `versions.json` at `updates.manifestUrl`
-  to control what users can install.
+- The build catalogue is `resources/manifests/versions.json` inside the install folder; adding a new
+  PHP or MySQL build means editing that file (or pointing Preferences at a folder that has one).
 
 ---
 
