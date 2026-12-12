@@ -7,7 +7,6 @@ usr/config.json
 usr/state.json
 usr/tmp/
 data/mysql/
-etc/ssl/*.pem
 etc/apache2/*.conf
 etc/nginx/*.conf
 bin/*/
@@ -24,3 +23,5 @@ etc/apache2/sites-enabled/*.conf
 etc/nginx/sites-enabled/*.conf
 etc/my.ini
 usr/php/*/php.ini
+etc/ssl/*
+!etc/ssl/.gitkeep
