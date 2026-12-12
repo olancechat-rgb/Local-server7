@@ -1,0 +1,8 @@
+@echo off
+title Local Server 7 - Terminal
+set "PATH=C:\laragon\bin\php\php-8.4.12-nts-Win32-vs17-x64;C:\laragon\bin\nodejs\node-v22;C:\laragon\bin\python\python-3.13;C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin;D:\localserver7\bin\tools;D:\localserver7\bin;C:\Users\OLANCE Ai\AppData\Local\Programs\AutoClaw2\resources\vendor\ripgrep;C:\Users\OLANCE Ai\AppData\Local\Programs\AutoClaw2\resources\vendor\node;C:\Users\OLANCE Ai\AppData\Local\Programs\AutoClaw2\resources\vendor\playwright\bin;C:\Users\OLANCE Ai\AppData\Local\Programs\AutoClaw2\resources\vendor\python;C:\Users\OLANCE Ai\AppData\Local\Programs\AutoClaw2\resources\vendor\python\Scripts;C:\Users\OLANCE Ai\AppData\Local\Programs\AutoClaw2\resources\vendor\dotnet;C:\Users\OLANCE Ai\AppData\Roaming\AutoClaw-oversea-official\toolchain\node\prefix;C:\Users\OLANCE Ai\AppData\Roaming\AutoClaw-oversea-official\toolchain\python\Python313\Scripts;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Program Files\Git\cmd;C:\laragon\bin\php\php-8.4.12-nts-Win32-vs17-x64;C:\ProgramData\ComposerSetup\bin;C:\Program Files\PuTTY\;C:\Users\OLANCE Ai\AppData\Local\Microsoft\WindowsApps;C:\Users\OLANCE Ai\AppData\Roaming\Composer\vendor\bin;C:\Users\OLANCE Ai\AppData\Local\Programs\Kiro\bin"
+set "LS7_ROOT=D:\localserver7"
+cd /d "D:\localserver7\www"
+echo Local Server 7 environment ready. PHP, Node, Python, MySQL, Composer are on PATH.
+echo.
+cmd /k

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+release/
+.zwork/
+usr/logs/*.log
+usr/config.json
+usr/state.json
+data/mysql/
+etc/ssl/*.pem
+etc/apache2/*.conf
+etc/nginx/*.conf
+bin/*/
+!bin/.gitkeep
+www/*/
+!www/.gitkeep
+*.log

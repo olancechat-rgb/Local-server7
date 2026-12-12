@@ -1,0 +1,43 @@
+{
+  "sites": {
+    "acme": {
+      "name": "acme",
+      "domain": "acme.test",
+      "aliases": [
+        "www.acme.test"
+      ],
+      "dir": "D:\\localserver7\\www\\acme",
+      "docrootRel": "",
+      "framework": "php",
+      "php": null,
+      "ssl": true,
+      "createdAt": "2026-12-12T14:16:48.710Z"
+    },
+    "portfolio": {
+      "name": "portfolio",
+      "domain": "portfolio.test",
+      "aliases": [
+        "www.portfolio.test"
+      ],
+      "dir": "D:\\localserver7\\www\\portfolio",
+      "docrootRel": "",
+      "framework": "static",
+      "php": null,
+      "ssl": false,
+      "createdAt": "2026-12-12T14:16:52.569Z"
+    },
+    "atlas": {
+      "name": "atlas",
+      "domain": "atlas.test",
+      "aliases": [
+        "www.atlas.test"
+      ],
+      "dir": "D:\\localserver7\\www\\atlas",
+      "docrootRel": "public",
+      "framework": "laravel",
+      "php": null,
+      "ssl": true,
+      "createdAt": "2026-12-12T14:16:54.625Z"
+    }
+  }
+}

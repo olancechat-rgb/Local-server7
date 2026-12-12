@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-12-12T00:00:00Z",
+  "note": "Bundled fallback catalogue. Publish the live copy at updates.manifestUrl (see usr/config.json) and every installed app merges it on 'Check cloud catalogue'. Entry schema is documented in docs/MANIFESTS.md.",
+  "php": [
+    {
+      "version": "8.4.12",
+      "name": "php-8.4.12-nts-Win32-vs17-x64",
+      "url": "https://windows.php.net/downloads/releases/php-8.4.12-nts-Win32-vs17-x64.zip",
+      "arch": "x64",
+      "threadSafe": false,
+      "apacheModule": false,
+      "notes": "Non thread-safe build: perfect for Nginx / php-cgi, no php8apache2_4.dll."
+    },
+    {
+      "version": "8.3.33",
+      "name": "php-8.3.33-Win32-vs16-x64",
+      "url": "https://windows.php.net/downloads/releases/php-8.3.33-Win32-vs16-x64.zip",
+      "arch": "x64",
+      "threadSafe": true,
+      "apacheModule": true,
+      "notes": "Thread-safe build, ships php8apache2_4.dll so Apache can use mod_php."
+    }
+  ],
+  "nginx": [
+    {
+      "version": "1.30.4",
+      "name": "nginx-1.30.4",
+      "url": "https://nginx.org/download/nginx-1.30.4.zip",
+      "arch": "x64"
+    }
+  ],
+  "mysql": [
+    {
+      "version": "8.4.6",
+      "name": "mysql-8.4.6-winx64",
+      "url": "https://dev.mysql.com/get/Downloads/MySQL-8.4/mysql-8.4.6-winx64.zip",
+      "arch": "x64",
+      "notes": "LTS line. About 200 MB, first start initialises data/mysql automatically."
+    }
+  ],
+  "apache": [],
+  "mailpit": [
+    {
+      "version": "1.22.3",
+      "name": "mailpit-windows-amd64",
+      "url": "https://github.com/axllent/mailpit/releases/download/v1.22.3/mailpit-windows-amd64.zip",
+      "arch": "x64"
+    }
+  ],
+  "node": [],
+  "python": []
+}

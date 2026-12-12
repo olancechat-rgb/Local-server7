@@ -1,0 +1,200 @@
+'use strict'
+/**
+ * Quick App installer — one click from app choice to a working, browsable
+ * project: download → extract/clone → database → .env → virtual host → open.
+ */
+const fs = require('fs')
+const path = require('path')
+const crypto = require('crypto')
+const { paths } = require('./paths')
+const settings = require('./settings')
+const net = require('./net')
+const sites = require('./sites')
+const mysql = require('./mysql')
+const discovery = require('./discovery')
+const logger = require('./logger')
+const { run } = require('./process')
+const services = require('./services')
+
+function manifest () {
+  return net.readJson(paths.appsManifest, { schema: 1, apps: [] })
+}
+
+function list () {
+  const m = manifest()
+  const apps = (m.apps || []).map((a) => ({
+    id: a.id,
+    name: a.name,
+    description: a.description || '',
+    category: a.category || 'CMS',
+    kind: a.kind,
+    docroot: a.docroot || '',
+    requires: a.requires || [],
+    icon: a.icon || null,
+    version: a.version || null,
+  }))
+  return { apps, schema: m.schema || 1 }
+}
+
+function phpExe () {
+  const scan = discovery.scan(['php'])
+  const rt = discovery.pick(scan.php, settings.get('runtimes.php'))
+  return rt ? rt.exe : null
+}
+
+function composerPhar () {
+  const candidates = [
+    path.join(paths.bin, 'tools', 'composer.phar'),
+    'C:\\laragon\\bin\\composer\\composer.phar',
+    'C:\\ProgramData\\ComposerSetup\\bin\\composer.phar',
+  ]
+  for (const c of candidates) if (fs.existsSync(c)) return c
+  return null
+}
+
+function gitExe () {
+  const candidates = ['C:\\laragon\\bin\\git\\bin\\git.exe', 'C:\\Program Files\\Git\\cmd\\git.exe']
+  for (const c of candidates) if (fs.existsSync(c)) return c
+  const { execSync } = require('child_process')
+  try { return execSync('where git', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split(/\r?\n/)[0].trim() } catch { return null }
+}
+
+function salts () {
+  const keys = ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']
+  const out = {}
+  for (const k of keys) out[k] = crypto.randomBytes(32).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 40)
+  return out
+}
+
+function writeWpConfig (dir, { db, user, password, host, port }) {
+  const sample = path.join(dir, 'wp-config-sample.php')
+  const target = path.join(dir, 'wp-config.php')
+  if (!fs.existsSync(sample)) return false
+  let text = fs.readFileSync(sample, 'utf8')
+  text = text
+    .replace(/database_name_here/g, db)
+    .replace(/username_here/g, user)
+    .replace(/password_here/g, password)
+    .replace(/localhost/g, `${host}:${port}`)
+  for (const [k, v] of Object.entries(salts())) {
+    text = text.replace(new RegExp(`put your unique phrase here`, 'g'), v)
+  }
+  text = text.replace(/define\(\s*'WP_DEBUG',\s*false\s*\);/, "define('WP_DEBUG', true);\nif (!defined('WP_DEBUG_LOG')) define('WP_DEBUG_LOG', true);")
+  fs.writeFileSync(target, text, 'utf8')
+  return true
+}
+
+function writeLaravelEnv (dir, { db, port }) {
+  const envPath = path.join(dir, '.env')
+  const example = path.join(dir, '.env.example')
+  if (!fs.existsSync(example)) return false
+  let text = fs.readFileSync(example, 'utf8')
+  const set = (key, value) => {
+    const re = new RegExp(`^${key}=.*$`, 'm')
+    if (re.test(text)) text = text.replace(re, `${key}=${value}`)
+    else text = text.trimEnd() + `\n${key}=${value}\n`
+  }
+  set('APP_NAME', `"${path.basename(dir)}"`)
+  set('APP_ENV', 'local')
+  set('APP_DEBUG', 'true')
+  set('APP_URL', `http://${path.basename(dir)}.${settings.get('web.tld', 'test')}`)
+  set('DB_CONNECTION', 'mysql')
+  set('DB_HOST', '127.0.0.1')
+  set('DB_PORT', String(port))
+  set('DB_DATABASE', db)
+  set('DB_USERNAME', 'root')
+  set('DB_PASSWORD', settings.get('mysql.rootPassword', ''))
+  set('MAIL_MAILER', 'smtp')
+  set('MAIL_HOST', '127.0.0.1')
+  set('MAIL_PORT', String(settings.get('ports.smtp', 1025)))
+  set('MAIL_USERNAME', 'null')
+  set('MAIL_PASSWORD', 'null')
+  set('MAIL_ENCRYPTION', 'null')
+  fs.writeFileSync(envPath, text, 'utf8')
+  return true
+}
+
+async function create ({ appId, name, php, ssl, onProgress }) {
+  const notify = (p) => { try { onProgress && onProgress(p) } catch {} }
+  const m = manifest()
+  const entry = (m.apps || []).find((a) => a.id === appId)
+  if (!entry) throw new Error('Unknown app: ' + appId)
+  const clean = sites.normalize(name)
+  if (!clean) throw new Error('Project name is required')
+  const dir = path.join(sites.webRoot(), clean)
+  if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw new Error(`${clean} already exists and is not empty`)
+
+  const mysqlPort = Number(settings.get('ports.mysql', 3306))
+  const dbName = clean.replace(/[^A-Za-z0-9_]/g, '_')
+
+  notify({ phase: 'prepare', message: `Preparing ${entry.name}`, percent: 4 })
+  fs.mkdirSync(dir, { recursive: true })
+
+  if (entry.kind === 'zip') {
+    const archive = path.join(paths.cache, `${entry.id}-${Date.now()}.zip`)
+    const url = entry.url.replace('{version}', entry.version || 'latest')
+    notify({ phase: 'download', message: `Downloading ${entry.name}`, percent: 10 })
+    await net.download(url, archive, (p) => notify({ phase: 'download', percent: 10 + Math.round((p.percent || 0) * 0.55), message: `Downloading ${entry.name}`, received: p.received, total: p.total }))
+    notify({ phase: 'extract', message: 'Extracting', percent: 68 })
+    const tmp = path.join(paths.cache, 'extract', `${clean}-${Date.now()}`)
+    await net.extract(archive, tmp)
+    net.moveInto(tmp, dir, true)
+    try { fs.rmSync(tmp, { recursive: true, force: true }) } catch {}
+    try { fs.rmSync(archive, { force: true }) } catch {}
+  } else if (entry.kind === 'git') {
+    const git = gitExe()
+    if (!git) throw new Error('Git is required for this template but was not found')
+    notify({ phase: 'download', message: 'Cloning repository', percent: 20 })
+    const repo = entry.url.replace('{version}', entry.version || '')
+    const res = await run(git, ['clone', '--depth', '1', repo, dir], { timeout: 900000 })
+    if (res.code !== 0) throw new Error('git clone failed: ' + (res.stderr || '').slice(0, 400))
+  } else if (entry.kind === 'composer') {
+    const phpBin = phpExe()
+    const phar = composerPhar()
+    if (!phpBin || !phar) throw new Error('Composer or PHP is missing — install them from Versions first')
+    notify({ phase: 'download', message: `composer create-project ${entry.package}`, percent: 20 })
+    const res = await run(phpBin, [phar, 'create-project', entry.package, dir, '--prefer-dist', '--no-interaction', '--no-scripts'], {
+      timeout: 1800000, env: { COMPOSER_HOME: path.join(paths.usr, 'composer') },
+    })
+    if (res.code !== 0) throw new Error('composer failed: ' + ((res.stderr || res.stdout) || '').slice(-600))
+  } else {
+    throw new Error('Unsupported app kind: ' + entry.kind)
+  }
+
+  notify({ phase: 'database', message: `Creating database ${dbName}`, percent: 78 })
+  try {
+    if (services.state.get('mysql')?.status !== 'running') await services.start('mysql')
+    await mysql.createDatabase(dbName)
+  } catch (err) {
+    logger.warn('apps', `database step skipped: ${err.message}`)
+  }
+
+  notify({ phase: 'configure', message: 'Writing configuration', percent: 86 })
+  if (entry.postCreate === 'wordpress') {
+    writeWpConfig(dir, { db: dbName, user: 'root', password: settings.get('mysql.rootPassword', ''), host: '127.0.0.1', port: mysqlPort })
+  } else if (entry.postCreate === 'laravel') {
+    writeLaravelEnv(dir, { db: dbName, port: mysqlPort })
+    const phpBin = phpExe()
+    if (phpBin) {
+      await run(phpBin, [path.join(dir, 'artisan'), 'key:generate', '--force'], { cwd: dir, timeout: 120000 })
+      await run(phpBin, [path.join(dir, 'artisan'), 'storage:link'], { cwd: dir, timeout: 120000 })
+    }
+  } else if (entry.postCreate === 'env-copy') {
+    const example = path.join(dir, '.env.example')
+    if (fs.existsSync(example)) fs.copyFileSync(example, path.join(dir, '.env'))
+  }
+
+  notify({ phase: 'site', message: 'Creating virtual host', percent: 94 })
+  const site = await sites.create({
+    name: clean,
+    framework: entry.framework || entry.postCreate || null,
+    php: php || null,
+    ssl: !!ssl,
+  })
+  const target = sites.url(site, !!ssl)
+  notify({ phase: 'done', message: 'Ready', percent: 100, url: target, dir })
+  logger.info('apps', `created ${entry.id} → ${dir}`)
+  return { ok: true, site, url: target, dir }
+}
+
+module.exports = { list, create, manifest }

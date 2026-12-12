@@ -1,0 +1,1 @@
+<?php echo "LS7-ROOT " . PHP_VERSION;

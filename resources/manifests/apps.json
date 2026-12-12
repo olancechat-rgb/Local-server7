@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "updatedAt": "2026-12-12",
+  "apps": [
+    {
+      "id": "wordpress",
+      "name": "WordPress",
+      "description": "Latest stable release. wp-config.php is generated with fresh salts, the database is created and the site opens in your browser.",
+      "category": "CMS",
+      "kind": "zip",
+      "url": "https://wordpress.org/wordpress-{version}.zip",
+      "version": "latest",
+      "docroot": "",
+      "framework": "wordpress",
+      "postCreate": "wordpress",
+      "requires": ["php", "mysql"],
+      "icon": "file"
+    },
+    {
+      "id": "laravel",
+      "name": "Laravel",
+      "description": "Laravel skeleton via Composer. .env is wired to the local MySQL, APP_KEY generated, storage linked, vhost points at public/.",
+      "category": "Framework",
+      "kind": "composer",
+      "package": "laravel/laravel",
+      "version": "latest",
+      "docroot": "public",
+      "framework": "laravel",
+      "postCreate": "laravel",
+      "requires": ["php", "composer", "mysql"],
+      "icon": "code"
+    },
+    {
+      "id": "symfony",
+      "name": "Symfony",
+      "description": "symfony/skeleton webapp. public/ vhost, .env generated, ready for composer require.",
+      "category": "Framework",
+      "kind": "composer",
+      "package": "symfony/skeleton",
+      "version": "latest",
+      "docroot": "public",
+      "framework": "symfony",
+      "postCreate": "env-copy",
+      "requires": ["php", "composer"],
+      "icon": "layers"
+    },
+    {
+      "id": "codeigniter",
+      "name": "CodeIgniter 4",
+      "description": "codeigniter4/appstarter with public/ docroot and .env copied from the example file.",
+      "category": "Framework",
+      "kind": "composer",
+      "package": "codeigniter4/appstarter",
+      "version": "latest",
+      "docroot": "public",
+      "framework": "codeigniter",
+      "postCreate": "env-copy",
+      "requires": ["php", "composer"],
+      "icon": "zap"
+    },
+    {
+      "id": "nextjs",
+      "name": "Next.js",
+      "description": "Official Next.js starter cloned from GitHub. Run npm install in the built-in terminal, then npm run dev.",
+      "category": "Node",
+      "kind": "git",
+      "url": "https://github.com/vercel/next.js/tree/canary/examples/hello-world",
+      "version": "canary",
+      "docroot": "",
+      "framework": "nextjs",
+      "postCreate": null,
+      "requires": ["node", "git"],
+      "icon": "box"
+    },
+    {
+      "id": "custom",
+      "name": "Custom template",
+      "description": "Your own ZIP or Git repository. Register it once in apps.json and it is one click away for every project.",
+      "category": "Custom",
+      "kind": "zip",
+      "url": "",
+      "version": "latest",
+      "docroot": "",
+      "framework": "static",
+      "postCreate": null,
+      "requires": [],
+      "icon": "link"
+    }
+  ]
+}
