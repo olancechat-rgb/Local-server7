@@ -84,6 +84,10 @@ Ids: `apache`, `nginx`, `mysql`, `phpfcgi`, `mailpit`.
 | `mysql.backup` | — | `{ dir, count, files }` — all databases into `data/backups/<stamp>` |
 | `mysql.backups` | — | list of dumps |
 | `mysql.restore` | `{ file }` | restores one dump file from `data/backups` |
+| `mysql.query` | `{ db, sql, limit? }` | `{ ok, columns, rows, rowCount, truncated, ms, error }` — one statement, 500 rows by default |
+| `mysql.tables` | `{ db }` | `[{ name, engine, rows, kb, collation }]` from `information_schema` |
+| `mysql.columns` | `{ db, table }` | `[{ field, type, nullable, key, def, extra }]` (`SHOW COLUMNS`) |
+| `mysql.size` | `{ db }` | `{ tables, kb }` |
 
 ## Versions and Quick Apps
 
@@ -111,6 +115,8 @@ Ids: `apache`, `nginx`, `mysql`, `phpfcgi`, `mailpit`.
 | `shell.openExternal` | `{ url }` | default browser |
 | `shell.openPath` | `{ target }` | Explorer |
 | `shell.terminal` | `{ cwd? }` | `cmd` with PHP/Composer/Node/MySQL on `PATH` |
+| `shell.databaseUi` | — | `{ mode: "external", url, ui }` when phpMyAdmin/Adminer was found and the web server runs (opens it), otherwise `{ mode: "internal", reason }` so the app shows its own Databases page |
+| `db.detect` | — | `{ ok, id, label, dir, url }` for the database UI installed on this machine |
 | `shell.webRoot` / `shell.databaseUi` / `shell.revealLogs` | — | shortcuts |
 | `shell.logTail` | `{ id, lines }` | log excerpt for the viewer |
 | `logs.list` | — | log files with sizes |

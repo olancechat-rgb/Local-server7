@@ -107,7 +107,9 @@ export default function Versions ({ boot, toast, refresh }: {
     } catch (err: any) { toast(err.message, 'bad') }
   }
 
-  const kinds = ['php', 'apache', 'nginx', 'mysql', 'mailpit']
+  // Node.js and Python are not served by the web server - they are what the
+  // built-in terminal puts on PATH, so they belong on this page too.
+  const kinds = ['php', 'apache', 'nginx', 'mysql', 'mailpit', 'node', 'python']
   const extensions = (ext?.available || []).filter((e: any) => !extQuery || e.name.includes(extQuery.toLowerCase()))
   const enabledCount = (ext?.available || []).filter((e: any) => e.enabled).length
 

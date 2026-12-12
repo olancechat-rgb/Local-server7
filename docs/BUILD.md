@@ -50,16 +50,62 @@ admin rights are needed;
 databases, logs and settings stay under `{localappdata}\Local Server 7` (or the chosen folder).
 Set `PrivilegesRequired=admin` if you prefer a machine-wide install under `Program Files`.
 
-Code signing (release only):
+## 3. Code signing
+
+The repository ships the whole signing chain, so a build is signed with one command
+as soon as a certificate exists.
 
 ```powershell
-signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
-  /f olance-codesign.pfx /p <password> release\LocalServer7-Setup-0.1.0.exe
+.\scripts\get-signtool.ps1        # once: fetches signtool.exe (0.5 MB, no SDK install)
+.\scripts\dev-cert.ps1            # once: self-signed test certificate (pipeline proof)
+.\scripts\sign.ps1 -Path release\LocalServer7-Setup-0.1.0.exe -Thumbprint <sha1>
+.\scripts\sign.ps1 -Path release\LocalServer7-Setup-0.1.0.exe -Pfx usr\certs\olance.pfx -Password <pw>
 ```
 
-Windows SmartScreen will warn on unsigned builds — expected until a certificate is attached.
+`scripts\build-installer.ps1` does the whole release in one step and signs automatically
+when a certificate is configured:
 
-## 3. Version bumps
+```powershell
+# unsigned build
+.\scripts\build-installer.ps1
+
+# signed build: PFX on disk
+.\scripts\build-installer.ps1 -Pfx usr\certs\olance.pfx -Password 'secret'
+
+# signed build: certificate already in the Windows store
+.\scripts\build-installer.ps1 -Thumbprint 1A2B3C...
+
+# or keep the certificate out of the command line entirely
+$env:LS7_SIGN_PFX = 'D:\certs\olance.pfx'; $env:LS7_SIGN_PASSWORD = 'secret'
+.\scripts\build-installer.ps1
+```
+
+The script prints the SHA-256 of the artefact and the Authenticode status, so a release
+is verifiable without opening Explorer.
+
+### Which certificate to buy
+
+| Option | Cost | Notes |
+| --- | --- | --- |
+| OV code signing (Sectigo, GlobalSign, SSL.com, Certum) | ~$80–200/year | Since June 2023 the private key must live on a hardware token or in the CA's cloud HSM — export is blocked, so sign from the token/cloud UI or export a machine-bound PFX only if the CA allows it. |
+| EV code signing | ~$250–400/year | Same key rules; historically built SmartScreen reputation immediately. |
+| Azure Trusted Signing | ~$10/month | Microsoft's own service, requires 3 years of verifiable business history and an identity check; signing happens over the API, no USB token. Best fit for a hosted product like this. |
+
+A self-signed certificate (`dev-cert.ps1`) proves the pipeline but Windows shows
+"Unknown publisher", exactly like an unsigned file — never ship one.
+
+### What Windows shows
+
+- **Unsigned**: "Windows protected your PC" for the first downloads until enough people
+  run the file. Reputation is per-certificate, not per-file.
+- **Signed, valid chain**: normal UAC prompt with the publisher name.
+- **Signed, expired or revoked**: worse than unsigned — check `Get-AuthenticodeSignature`
+  before uploading (the build script does).
+
+Timestamping (`/tr http://timestamp.digicert.com`) keeps existing signatures valid after
+the certificate expires, so never sign without it.
+
+## 4. Version bumps
 
 1. `package.json` → `version`.
 2. `resources/manifests/*.json` → bump `generatedAt` / `updatedAt` if the catalogue changed.
@@ -67,7 +113,7 @@ Windows SmartScreen will warn on unsigned builds — expected until a certificat
 4. Upload `LocalServer7-Setup-<version>.exe` (and the portable zip) plus, if you maintain one, the
    new `versions.json` to the CDN.
 
-## 4. Release checklist
+## 5. Release checklist
 
 ```powershell
 npx tsc --noEmit
@@ -83,7 +129,7 @@ node scripts/package-portable.mjs
 Expected console output of the self-test ends with `All checks passed`; the PHP switch test prints
 `php 8.3.33: http 200` and, for a non-thread-safe build, the refusal message.
 
-## 5. Known build notes
+## 6. Known build notes
 
 - The bundled catalogue contains download URLs only; runtimes are **not** shipped inside the zip, so
   the artifact stays ~110 MB and the user picks their PHP/MySQL versions.

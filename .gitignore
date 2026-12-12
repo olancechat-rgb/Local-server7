@@ -15,3 +15,8 @@ bin/*/
 www/*/
 !www/.gitkeep
 *.log
+tools/signtool/
+usr/certs/
+*.pfx
+*.pfx.txt
+*.cer

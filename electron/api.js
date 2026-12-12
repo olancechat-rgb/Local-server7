@@ -18,6 +18,7 @@ const hosts = require('./lib/hosts')
 const mysql = require('./lib/mysql')
 const versions = require('./lib/versions')
 const apps = require('./lib/apps')
+const dbuis = require('./lib/dbuis')
 const auth = require('./lib/auth')
 const certs = require('./lib/certs')
 const phplib = require('./lib/php')
@@ -309,6 +310,10 @@ const handlers = {
   'mysql.backup': async () => mysql.backupAll(),
   'mysql.backups': async () => mysql.backups(),
   'mysql.restore': async ({ file }) => mysql.restoreFile(file),
+  'mysql.query': async ({ db, sql, limit }) => mysql.query(sql, db, { limit: limit || 500 }),
+  'mysql.tables': async ({ db }) => mysql.tables(db),
+  'mysql.columns': async ({ db, table }) => mysql.columns(db, table),
+  'mysql.size': async ({ db }) => mysql.databaseSize(db),
 
   /* -------------------------------------------------------------- versions */
   'versions.manifest': async ({ refresh }) => versions.manifest({ refresh: !!refresh }),
@@ -396,18 +401,25 @@ const handlers = {
   'shell.openPath': async ({ target }) => openPath(target),
   'shell.terminal': async ({ cwd }) => openTerminal(cwd),
   'shell.webRoot': async () => openPath(sitesLib.webRoot()),
+  /**
+   * "Open database" must never dead-end. phpMyAdmin / Adminer already on the
+   * machine is published at /__db/ and opened in the browser; when there is
+   * none, the renderer shows its own Databases page instead.
+   */
   'shell.databaseUi': async () => {
-    const candidates = [
-      { label: 'phpMyAdmin', url: `http://localhost/phpmyadmin/` },
-      { label: 'Adminer', url: `http://localhost/adminer/` },
-    ]
-    const available = candidates.filter((c) => {
-      const dir = path.join(sitesLib.webRoot(), c.label.toLowerCase())
-      return fs.existsSync(dir)
-    })
-    if (available.length) return openExternal(available[0].url)
-    const laragon = 'C:\\laragon\\bin\\phpmyadmin'
-    return { ok: false, error: 'No database UI found in www. Install phpMyAdmin or Adminer into the web root.', hint: laragon }
+    const ui = dbuis.ensure()
+    const server = String(settings.get('web.server', 'apache')) === 'nginx' ? 'nginx' : 'apache'
+    const webUp = services.state.get(server)?.status === 'running'
+    if (!ui) return { ok: false, mode: 'internal', reason: 'No phpMyAdmin installed on this PC' }
+    if (!webUp) return { ok: false, mode: 'internal', reason: `${server} is stopped`, ui: ui.label }
+    const port = Number(settings.get('ports.http', 80))
+    const url = `http://localhost${port === 80 ? '' : ':' + port}${dbuis.urlPath()}`
+    await openExternal(url).catch(() => {})
+    return { ok: true, mode: 'external', url, ui: ui.label }
+  },
+  'db.detect': async () => {
+    const ui = dbuis.detect()
+    return ui ? { ok: true, id: ui.id, label: ui.label, dir: ui.dir, url: dbuis.urlPath() } : { ok: false }
   },
   'shell.revealLogs': async () => openPath(paths.logs),
   'shell.logTail': async ({ file, lines }) => logger.tail(path.join(paths.logs, path.basename(file || 'app-' + new Date().toISOString().slice(0, 10) + '.log')), lines || 200),

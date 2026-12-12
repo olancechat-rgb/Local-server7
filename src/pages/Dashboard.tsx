@@ -262,7 +262,7 @@ export default function Dashboard ({ boot, services, stats, sites, databases, bu
         <div className="card p-3.5">
           <div className="section-head">
             <h3>Databases</h3>
-            <button className="text-[10.5px] link font-semibold" onClick={() => call('shell.databaseUi').catch((e) => toast(e.message, 'bad'))}>phpMyAdmin →</button>
+            <button className="text-[10.5px] link font-semibold" onClick={() => onNavigate('databases')}>Manage →</button>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {databases.slice(0, 10).map((d) => (

@@ -96,7 +96,7 @@ function list () {
   for (const dirName of listDirs(webRoot())) {
     const key = normalize(dirName)
     if (seen.has(key)) continue
-    if (dirName.startsWith('.') || dirName === 'node_modules') continue
+    if (dirName.startsWith('.') || dirName.startsWith('__') || dirName === 'node_modules') continue
     const site = siteObject({ name: key, dir: path.join(webRoot(), dirName), domain: `${key}.${tld}`, discovered: true })
     if (!site.exists) continue
     out.push(site)

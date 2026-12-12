@@ -5,6 +5,7 @@ import type { Page } from '../lib/pages'
 const MAIN: { id: Page; icon: string; label: string }[] = [
   { id: 'dashboard', icon: 'grid', label: 'Dashboard' },
   { id: 'apps', icon: 'zap', label: 'Quick Apps' },
+  { id: 'databases', icon: 'database', label: 'Databases & Backup' },
   { id: 'sites', icon: 'globe', label: 'Sites & Domains' },
   { id: 'versions', icon: 'layers', label: 'PHP & Runtimes' },
   { id: 'tools', icon: 'wrench', label: 'Tools & Ports' },

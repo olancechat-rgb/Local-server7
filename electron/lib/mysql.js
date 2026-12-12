@@ -42,6 +42,57 @@ async function sql (statement, database) {
   return res.stdout
 }
 
+/** Run one statement and return columns + rows (never throws raw mysql noise). */
+async function query (statement, database, { limit = 500 } = {}) {
+  const exe = client()
+  const started = Date.now()
+  const args = [...baseArgs(), '--batch', '--raw', '-e', String(statement)]
+  if (database) args.push(database)
+  const res = await run(exe, args, { timeout: 120000 })
+  const text = (res.stdout || '').replace(/\r\n/g, '\n')
+  const lines = text.split('\n')
+  while (lines.length && lines[lines.length - 1] === '') lines.pop()
+  const columns = lines.length ? lines[0].split('\t') : []
+  const rows = lines.slice(1, limit + 1).map((line) => line.split('\t'))
+  return {
+    ok: res.code === 0,
+    columns,
+    rows,
+    rowCount: Math.max(0, lines.length - 1),
+    truncated: lines.length - 1 > limit,
+    ms: Date.now() - started,
+    error: res.code === 0 ? null : ((res.stderr || res.stdout || '').trim().split('\n').slice(-3).join(' ') || `mysql exited ${res.code}`),
+  }
+}
+
+/** Tables of one database with engine, rows and size on disk. */
+async function tables (database) {
+  const db = safeDbName(database)
+  const out = await query(
+    `SELECT TABLE_NAME, ENGINE, TABLE_ROWS, ROUND((DATA_LENGTH + INDEX_LENGTH) / 1024, 1) AS KB, TABLE_COLLATION `
+    + `FROM information_schema.TABLES WHERE TABLE_SCHEMA = '${db}' ORDER BY TABLE_NAME`,
+    null,
+    { limit: 500 },
+  )
+  return out.rows.map((r) => ({ name: r[0], engine: r[1], rows: Number(r[2] || 0), kb: Number(r[3] || 0), collation: r[4] }))
+}
+
+async function columns (database, table) {
+  const db = safeDbName(database)
+  const safe = String(table).replace(/[^A-Za-z0-9_$]/g, '')
+  if (!safe) throw new Error('Invalid table name')
+  const out = await query(`SHOW COLUMNS FROM \`${safe}\` FROM \`${db}\``, null, { limit: 300 })
+  return out.rows.map((r) => ({ field: r[0], type: r[1], nullable: r[2] === 'YES', key: r[3], def: r[4], extra: r[5] }))
+}
+
+/** Total size and table count of one database. */
+async function databaseSize (database) {
+  const db = safeDbName(database)
+  const out = await query(`SELECT COUNT(*), ROUND(COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) / 1024, 1) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '${db}'`, null, { limit: 1 })
+  const row = out.rows[0] || ['0', '0']
+  return { tables: Number(row[0] || 0), kb: Number(row[1] || 0) }
+}
+
 async function listDatabases () {
   if (services.state.get('mysql')?.status !== 'running') return []
   try {
@@ -136,6 +187,6 @@ function backups () {
 }
 
 module.exports = {
-  sql, listDatabases, createDatabase, dropDatabase, version, setRootPassword,
+  sql, query, tables, columns, databaseSize, listDatabases, createDatabase, dropDatabase, version, setRootPassword,
   backupAll, restoreFile, backups, runtime, client,
 }

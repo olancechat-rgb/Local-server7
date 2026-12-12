@@ -61,9 +61,10 @@ usr/state.json          pids of services this app started (crash recovery)
 | Web server | Apache (mod_php when the PHP build is thread-safe, FastCGI otherwise) or Nginx + `php-cgi`; config-test output, per-site access/error logs |
 | PHP | Multiple builds discovered or installed, managed `php.ini` per version, extension checkboxes, memory/upload/execution limits, switching restarts only what is needed |
 | Sites & domains | `www/<name>` → `name.test` vhost, framework detection (Laravel/Symfony/CI4/WordPress/static), per-site PHP version, HTTPS vhost, hosts entries |
-| Database | MySQL init on first run, `my.ini` generator, create/drop databases, dump-all backups, restore, phpMyAdmin/Adminer launcher |
+| Databases | Built-in browser: database list with size, tables with engine/rows/KB, SQL runner with a result grid, new/drop database, dump-all backups and restore. Opens the phpMyAdmin or Adminer already installed on the PC when there is one |
 | Quick Apps | WordPress (salts + wp-config), Laravel (`.env`, `APP_KEY`, `storage:link`), Symfony, CodeIgniter 4, Next.js, or any ZIP/Git template in `apps.json` |
 | Tools | Port Doctor (owner, “this app” vs “conflict”, free port), hosts editor, PATH manager, log viewer with follow, certificate regeneration, terminal with the stack on `PATH` |
+| Signing | `scripts/build-installer.ps1` builds and signs in one step; `scripts/sign.ps1` works with a PFX, a store thumbprint or a self-signed test certificate |
 | Mail | Mailpit SMTP catcher + web inbox, one click from the dock |
 
 ## Open source

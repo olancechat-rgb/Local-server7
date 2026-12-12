@@ -8,6 +8,7 @@ import { Icon } from './components/Icons'
 import Dashboard from './pages/Dashboard'
 import Sites from './pages/Sites'
 import Apps from './pages/Apps'
+import Databases from './pages/Databases'
 import Versions from './pages/Versions'
 import Tools from './pages/Tools'
 import Logs from './pages/Logs'
@@ -119,7 +120,10 @@ export default function App () {
       if (a === 'web') await call('shell.openExternal', { url: `http://localhost${boot?.settings.ports.http && boot.settings.ports.http !== 80 ? ':' + boot.settings.ports.http : ''}` })
       if (a === 'db') {
         const res = await call<any>('shell.databaseUi')
-        if (res && res.ok === false) toast(res.error || 'No database UI installed yet', 'bad')
+        if (res && res.mode === 'internal') {
+          if (res.ui) toast(`opening the built-in browser — ${res.reason}`, 'info')
+          navigate('databases')
+        }
       }
       if (a === 'terminal') await call('shell.terminal', {})
       if (a === 'root') await call('shell.webRoot')
@@ -250,6 +254,7 @@ export default function App () {
                   toast={toast}
                 />
               )}
+              {page === 'databases' && <Databases boot={boot} services={services} toast={toast} />}
               {page === 'sites' && <Sites boot={boot} sites={sites} toast={toast} refresh={refresh} />}
               {page === 'apps' && <Apps boot={boot} toast={toast} refresh={refresh} />}
               {page === 'versions' && <Versions boot={boot} toast={toast} refresh={refresh} />}
