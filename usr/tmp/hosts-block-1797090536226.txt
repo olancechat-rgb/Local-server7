@@ -1,5 +1,0 @@
-
-# --- Local Server 7 ---
-127.0.0.1 selftest.test
-127.0.0.1 www.selftest.test
-# --- end Local Server 7 ---

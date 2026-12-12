@@ -5,6 +5,7 @@ release/
 usr/logs/*.log
 usr/config.json
 usr/state.json
+usr/tmp/
 data/mysql/
 etc/ssl/*.pem
 etc/apache2/*.conf

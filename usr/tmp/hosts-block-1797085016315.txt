@@ -1,9 +1,0 @@
-
-# --- Local Server 7 ---
-127.0.0.1 acme.test
-127.0.0.1 www.acme.test
-127.0.0.1 atlas.test
-127.0.0.1 www.atlas.test
-127.0.0.1 portfolio.test
-127.0.0.1 www.portfolio.test
-# --- end Local Server 7 ---
