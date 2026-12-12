@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 dist/
 release/
 .zwork/
@@ -20,3 +20,7 @@ usr/certs/
 *.pfx
 *.pfx.txt
 *.cer
+etc/apache2/sites-enabled/*.conf
+etc/nginx/sites-enabled/*.conf
+etc/my.ini
+usr/php/*/php.ini
