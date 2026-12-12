@@ -20,5 +20,5 @@ A portable Windows local development environment: Apache (mod_php on thread-safe
 - `LocalServer7-Setup-0.1.0.exe` â€” wizard installer (Windows 10/11 x64)
 - `LocalServer7-portable.zip` â€” unpack anywhere, run `LocalServer7.exe`
 
-SHA-256 of the setup file: `840832707f0a47a9b11b2be584515ff864d6f8c1626984b1afd577c9cbbfb775`
+SHA-256 of the setup file: `7278c7f90bcda9baf7ffb8539fee76bc587e090f4c63d1f46b42020e8ca01074`
 SHA-256 of the portable zip: `4cf5c348ad45cb33a0464750cd2dff01796140d2f5a3e3810463a814fb87a1bb`
