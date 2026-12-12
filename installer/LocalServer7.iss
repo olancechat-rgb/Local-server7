@@ -49,7 +49,7 @@ AllowNoIcons=yes
 PrivilegesRequired=admin
 ; admin install lands in C:\Local Server 7 like the classic Windows stacks;
 ; the wizard still offers a per-user install for machines without admin rights
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline dialog
 
 OutputDir=..\release
 OutputBaseFilename=LocalServer7-Setup-{#AppVersion}
@@ -114,6 +114,13 @@ Name: "{app}\usr\cache";                     Permissions: users-modify; Flags: u
 Source: "{#SourceDir}\*"; DestDir: "{app}"; \
   Excludes: "www\*,data\*,usr\*,etc\*,bin\*"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
+
+; bundled apps live under bin/apps so a fresh install has a database UI without
+; downloading anything; config.inc.php is not shipped, the app writes it for this
+; machine on first start
+Source: "{#SourceDir}\bin\apps\*"; DestDir: "{app}\bin\apps"; \
+  Excludes: "config.inc.php"; \
+  Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 
 [Icons]
 Name: "{group}\{#AppName}";              Filename: "{app}\{#AppExe}"

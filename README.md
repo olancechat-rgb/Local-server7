@@ -9,6 +9,10 @@ side, Mailpit, one-click app installers, virtual hosts and HTTPS. Free and open 
 
 ![dashboard](docs/screens/dashboard.png)
 
+phpMyAdmin, installed and configured by the app and served at `http://localhost/__db/`:
+
+![phpMyAdmin](docs/screens/phpmyadmin.png)
+
 - **Installer or portable** — `LocalServer7-Setup-0.1.0.exe` installs to `C:\Local Server 7` (one UAC prompt, or a per-user install without admin);
   `LocalServer7-portable.zip` runs straight from a folder or a USB stick.
 - **Never hijacks another stack.** Laragon, XAMPP, Wamp and plain `bin/` builds are discovered and
@@ -145,6 +149,14 @@ Building the installer needs [Inno Setup 6](https://jrsoftware.org/isdl.php):
 node scripts/package-portable.mjs
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\LocalServer7.iss
 ```
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Dashboard](docs/screens/dashboard.png) **Dashboard** — master switch, live services, quick installers | ![Databases](docs/screens/databases.png) **Databases** — names, tables, SQL runner, phpMyAdmin |
+| ![Sites](docs/screens/sites.png) **Sites & domains** — `.test` vhosts, PHP per site, HTTPS | ![PHP](docs/screens/versions.png) **PHP & runtimes** — builds, extensions, php.ini |
+| ![Tools](docs/screens/tools.png) **Tools & ports** — Port Doctor, hosts, PATH | ![Settings](docs/screens/settings.png) **Preferences** — servers, ports, startup, folders |
 
 ## Documentation
 

@@ -120,6 +120,9 @@ const handlers = {
         }
       }
     }
+    // A bundled or moved phpMyAdmin carries the port and temp path of the
+    // machine it was written on; rewrite config.inc.php for this one.
+    try { phpmyadmin.refresh() } catch (err) { logger.warn('phpmyadmin', 'refresh: ' + err.message) }
     const mf = await versions.manifest({ refresh: false })
     return {
       settings: settings.get(),

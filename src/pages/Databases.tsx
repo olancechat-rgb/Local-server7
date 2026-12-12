@@ -93,6 +93,22 @@ export default function Databases ({ boot, services, toast }: {
     }
   }
 
+  const installPmaFromZip = async () => {
+    const picked = await call<any>('dialog.pickFile', { title: 'Select phpMyAdmin-*.zip', filters: [{ name: 'phpMyAdmin zip', extensions: ['zip'] }] })
+    if (!picked || picked.canceled || !picked.file) return
+    setPmaBusy('Reading the zip…')
+    try {
+      const res = await call<any>('phpmyadmin.install', { zip: picked.file })
+      setPma(res)
+      toast(`phpMyAdmin ${res.version || ''} installed from the file`, 'ok')
+    } catch (err: any) {
+      toast(err.message, 'bad')
+    } finally {
+      setPmaBusy(null)
+      setPmaPct(0)
+    }
+  }
+
   const openPhpMyAdmin = async () => {
     try {
       const res = await call<any>('shell.databaseUi')
@@ -183,6 +199,9 @@ export default function Databases ({ boot, services, toast }: {
             <Btn icon="external" size="sm" onClick={openPhpMyAdmin}>Open phpMyAdmin</Btn>
           ) : (
             <Btn icon="download" size="sm" onClick={installPma} disabled={!!pmaBusy}>Install phpMyAdmin</Btn>
+          )}
+          {!pma?.installed && (
+            <button className="text-[9.5px] underline" style={{ color: '#475467' }} disabled={!!pmaBusy} onClick={installPmaFromZip}>or install from a zip you already have</button>
           )}
           {pmaBusy && (
             <div className="rounded-md px-2 py-1.5" style={{ background: 'var(--field)', border: '1px solid var(--line-2)' }}>

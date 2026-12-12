@@ -76,6 +76,27 @@ $cfg['Servers'][$i]['port'] = '${port}';
 $cfg['Servers'][$i]['compress'] = false;
 $cfg['Servers'][$i]['AllowNoPasswordRoot'] = true;
 $cfg['Servers'][$i]['verbose'] = 'Local Server 7';
+// configuration storage: bookmarks, relations, designer, query history
+$cfg['Servers'][$i]['pmadb'] = 'phpmyadmin';
+$cfg['Servers'][$i]['bookmarktable'] = 'pma__bookmark';
+$cfg['Servers'][$i]['relation'] = 'pma__relation';
+$cfg['Servers'][$i]['table_info'] = 'pma__table_info';
+$cfg['Servers'][$i]['table_coords'] = 'pma__table_coords';
+$cfg['Servers'][$i]['pdf_pages'] = 'pma__pdf_pages';
+$cfg['Servers'][$i]['column_info'] = 'pma__column_info';
+$cfg['Servers'][$i]['history'] = 'pma__history';
+$cfg['Servers'][$i]['table_uiprefs'] = 'pma__table_uiprefs';
+$cfg['Servers'][$i]['tracking'] = 'pma__tracking';
+$cfg['Servers'][$i]['userconfig'] = 'pma__userconfig';
+$cfg['Servers'][$i]['recent'] = 'pma__recent';
+$cfg['Servers'][$i]['favorite'] = 'pma__favorite';
+$cfg['Servers'][$i]['users'] = 'pma__users';
+$cfg['Servers'][$i]['usergroups'] = 'pma__usergroups';
+$cfg['Servers'][$i]['navigationhiding'] = 'pma__navigationhiding';
+$cfg['Servers'][$i]['savedsearches'] = 'pma__savedsearches';
+$cfg['Servers'][$i]['central_columns'] = 'pma__central_columns';
+$cfg['Servers'][$i]['designer_settings'] = 'pma__designer_settings';
+$cfg['Servers'][$i]['export_templates'] = 'pma__export_templates';
 $cfg['UploadDir'] = '';
 $cfg['SaveDir'] = '';
 $cfg['TempDir'] = '${tmp}';
@@ -102,12 +123,33 @@ function flatten (tmp, target) {
   }
 }
 
+/**
+ * Create the phpmyadmin database and its tables so the designer, bookmarks,
+ * relations and query history work instead of showing a yellow warning.
+ * Uses the SQL file that ships with phpMyAdmin, so the schema always matches.
+ */
+async function setupStorage (dir) {
+  const file = path.join(dir, 'sql', 'create_tables.sql')
+  if (!fs.existsSync(file)) return false
+  const mysql = require('./mysql')
+  try {
+    await mysql.createDatabase('phpmyadmin')
+    await mysql.restoreFile(file)
+    logger.info('phpmyadmin', 'configuration storage ready (phpmyadmin database)')
+    return true
+  } catch (err) {
+    logger.warn('phpmyadmin', 'configuration storage skipped: ' + err.message)
+    return false
+  }
+}
+
 async function install ({ zip, onProgress } = {}) {
   const notify = (p) => { try { onProgress && onProgress(p) } catch {} }
   const target = installDir()
   if (fs.existsSync(path.join(target, 'index.php'))) {
     writeConfig(target)
     dbuis.ensure()
+    setupStorage(target).catch(() => {})
     return { ok: true, already: true, ...state() }
   }
 
@@ -137,6 +179,7 @@ async function install ({ zip, onProgress } = {}) {
   notify({ phase: 'configure', message: 'Writing config.inc.php', percent: 92 })
   writeConfig(target)
   fs.writeFileSync(path.join(target, MARKER), VERSION, 'utf8')
+  await setupStorage(target).catch(() => false)
 
   notify({ phase: 'publish', message: 'Publishing at /__db/', percent: 97 })
   const ui = dbuis.ensure()
@@ -154,4 +197,4 @@ function refresh () {
   return true
 }
 
-module.exports = { state, install, refresh, installDir, VERSION, URL }
+module.exports = { state, install, refresh, setupStorage, installDir, VERSION, URL }

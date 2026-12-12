@@ -71,6 +71,14 @@ for (const dir of ['bin', 'etc/apache2/sites-enabled', 'etc/nginx/sites-enabled'
   fs.mkdirSync(path.join(stage, dir), { recursive: true })
 }
 fs.writeFileSync(path.join(stage, 'bin', '.gitkeep'), '')
+
+// phpMyAdmin ships with the app so a fresh install has a database UI without
+// downloading anything. It keeps its own licence file next to the code.
+const pmaSource = path.join(root, 'bin', 'apps', 'phpMyAdmin')
+if (fs.existsSync(path.join(pmaSource, 'index.php'))) {
+  log('bundling phpMyAdmin')
+  fs.cpSync(pmaSource, path.join(stage, 'bin', 'apps', 'phpMyAdmin'), { recursive: true })
+}
 fs.writeFileSync(path.join(stage, 'www', '.gitkeep'), '')
 for (const doc of ['LICENSE', 'README.md', 'CONTRIBUTING.md']) {
   const from = path.join(root, doc)

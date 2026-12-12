@@ -4,7 +4,7 @@
 A portable Windows local development environment: Apache (mod_php on thread-safe builds) or Nginx + PHP-CGI, MySQL/MariaDB, several PHP builds side by side, Mailpit, and a desktop app that manages all of it. Free software (MIT), no account, no licence key, no telemetry.
 
 ## Highlights
-- **phpMyAdmin built in** â€” one click installs phpMyAdmin 5.2 into `bin/apps/phpMyAdmin`, writes `config.inc.php` for this instance and serves it at `http://localhost/__db/`.
+- **phpMyAdmin built in** - phpMyAdmin 5.2 ships with the installer in `bin/apps/phpMyAdmin`; the app writes `config.inc.php` for this machine, creates its own configuration storage (bookmarks, relations, designer, query history) and serves it at `http://localhost/__db/`. No download needed - and a zip you already have works too, completely offline.
 - **Master switch** â€” one control on the dashboard turns the whole stack on or off; Preferences can stop every service when the app closes.
 - **Live installs** â€” Laravel, Symfony, CodeIgniter 4 and Next.js install in their own console window so every composer/git line is visible; the app wires database, `.env` and virtual host when the window finishes.
 - **Installs to C:\Local Server 7** â€” one UAC prompt, or a per-user install without admin rights. Running Setup again is the supported upgrade and keeps `www`, `data`, `usr`.
@@ -20,5 +20,5 @@ A portable Windows local development environment: Apache (mod_php on thread-safe
 - `LocalServer7-Setup-0.1.0.exe` â€” wizard installer (Windows 10/11 x64)
 - `LocalServer7-portable.zip` â€” unpack anywhere, run `LocalServer7.exe`
 
-SHA-256 of the setup file: `76da1342e6232aca8263259f68093b5c56225de4c1149ad63cc65a68b85551b4`
-SHA-256 of the portable zip: `a54c96c901a271fe55a0de1838cf9ba2a38bd61cf2b7a844e36b8bfa4ffbff9f`
+SHA-256 of the setup file: `840832707f0a47a9b11b2be584515ff864d6f8c1626984b1afd577c9cbbfb775`
+SHA-256 of the portable zip: `4cf5c348ad45cb33a0464750cd2dff01796140d2f5a3e3810463a814fb87a1bb`
