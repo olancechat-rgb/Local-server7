@@ -120,7 +120,7 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; \
 ; machine on first start
 Source: "{#SourceDir}\bin\apps\*"; DestDir: "{app}\bin\apps"; \
   Excludes: "config.inc.php"; \
-  Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+  Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\{#AppName}";              Filename: "{app}\{#AppExe}"
