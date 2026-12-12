@@ -18,13 +18,23 @@ side, Mailpit, one-click app installers, virtual hosts and HTTPS. Free and open 
 
 ### Windows installer (recommended)
 
+![Setup wizard](docs/screen/wizard-welcome.png)
+
 1. Download `LocalServer7-Setup-0.1.0.exe`.
 2. Run it. It installs to `%LOCALAPPDATA%\Local Server 7` for the current user — no administrator
    password, no `Program Files`, nothing in the registry except the uninstall entry and the optional
    autostart value.
-3. Start **Local Server 7** from the Start menu. Optional tasks: desktop shortcut, start with Windows.
+3. Start **Local Server 7** from the Start menu. Optional tasks: desktop shortcut, start with Windows
+   (runs in the notification area).
 
-Uninstalling asks whether to keep `www/` (websites), `data/` (databases) and `usr/` (settings).
+Running the same installer again is the upgrade path. If an older copy is found, the wizard shows a
+second page with two choices — *keep my websites, databases, settings and downloaded runtimes*
+(default) or *delete everything*. Program files are replaced either way; `www/`, `data/`, `usr/`,
+`etc/` and `bin/` are never touched unless you pick delete. The setup remembers the previous folder
+and task choices, and closes a running copy first.
+
+Uninstalling asks whether to keep `www/` (websites), `data/` (databases) and `usr/` (settings); a
+silent uninstall (`/VERYSILENT`) keeps them automatically.
 
 ### Portable
 
