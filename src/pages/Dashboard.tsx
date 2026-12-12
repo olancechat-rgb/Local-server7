@@ -178,22 +178,24 @@ export default function Dashboard ({ boot, services, stats, sites, databases, bu
       {/* ---------------------------------------------------- control dock */}
       <section>
         <div className="section-head">
-          <h3>Quick control dock</h3>
-          <span className="text-[10px] faint">{allRunning ? 'Everything is live on 127.0.0.1' : 'Start what you need'}</span>
+          <h3>Master switch</h3>
+          <span className="text-[10px] faint">{allRunning ? 'Everything is live on 127.0.0.1' : busy === 'all' ? 'Working…' : 'One click starts or stops the whole stack'}</span>
         </div>
         <div className="grid gap-2.5" style={{ gridTemplateColumns: 'minmax(180px, 2.1fr) repeat(5, minmax(84px, 1fr))' }}>
           <button
-            className={`tile ${allRunning ? 'tile-primary' : ''}`}
-            style={{ height: 96, ...(allRunning ? {} : { background: 'var(--ok)', borderColor: '#15803d', color: '#fff' }) }}
+            className={`tile power-tile ${allRunning ? 'is-on' : 'is-off'}`}
+            style={{ height: 96 }}
             onClick={() => onDock('all')}
             disabled={busy === 'all'}
+            title={allRunning ? 'Stop Apache/Nginx, MySQL, PHP and Mailpit' : 'Start Apache/Nginx, MySQL, PHP and Mailpit'}
           >
-            <span className="tile-icon" style={allRunning ? undefined : { background: 'rgba(255,255,255,.18)' }}>
-              <Icon name={allRunning ? 'stop' : 'play'} size={16} />
+            <span className="power-knob" aria-hidden>
+              <Icon name="power" size={15} />
             </span>
-            <span className="tile-label" style={allRunning ? undefined : { color: '#fff' }}>{allRunning ? 'Stop All' : 'Start All'}</span>
-            <span className="tile-hint" style={allRunning ? undefined : { color: 'rgba(255,255,255,.8)' }}>
-              {busy === 'all' ? 'Working…' : liveN + ' of ' + total + ' running'}
+            <span className="power-copy">
+              <span className="power-state">{busy === 'all' ? 'Working…' : allRunning ? 'ON' : 'OFF'}</span>
+              <span className="power-action">{allRunning ? 'Click to turn everything off' : 'Click to turn everything on'}</span>
+              <span className="power-meta">{liveN} of {total} services running</span>
             </span>
           </button>
           <DockTile icon="globe" color="#2563eb" label="Web" hint="localhost" onClick={() => onDock('web')} />
@@ -372,6 +374,9 @@ function QuickInstall ({ appId, boot, onClose, onDone, toast }: {
           <span className="text-[10.5px] font-semibold uppercase tracking-wider muted">Folder & domain</span>
           <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="myapp" autoFocus />
           <span className="text-[10px] faint">Becomes {name || 'myapp'}.{boot.settings.web.tld}</span>
+          {(appId === 'laravel' || appId === 'symfony' || appId === 'codeigniter' || appId === 'nextjs') && (
+            <span className="text-[10px]" style={{ color: '#475467' }}>A terminal window opens and shows the install live. Leave it open - the app continues by itself when it finishes.</span>
+          )}
         </label>
         {appId !== 'nextjs' && (
           <label className="grid gap-1">

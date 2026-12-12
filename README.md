@@ -1,11 +1,15 @@
 # Local Server 7
 
+[![build](https://github.com/olancechat-rgb/Local-server7/actions/workflows/build.yml/badge.svg)](https://github.com/olancechat-rgb/Local-server7/actions/workflows/build.yml)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4)
+
 A portable Windows local development environment — Apache/Nginx, MySQL, several PHP builds side by
 side, Mailpit, one-click app installers, virtual hosts and HTTPS. Free and open source (MIT).
 
 ![dashboard](docs/screens/dashboard.png)
 
-- **Installer or portable** — `LocalServer7-Setup-0.1.0.exe` installs per user (no admin prompt);
+- **Installer or portable** — `LocalServer7-Setup-0.1.0.exe` installs to `C:\Local Server 7` (one UAC prompt, or a per-user install without admin);
   `LocalServer7-portable.zip` runs straight from a folder or a USB stick.
 - **Never hijacks another stack.** Laragon, XAMPP, Wamp and plain `bin/` builds are discovered and
   can be switched to in one click, but a server this app did not start is reported, not killed.
@@ -21,9 +25,9 @@ side, Mailpit, one-click app installers, virtual hosts and HTTPS. Free and open 
 ![Setup wizard](docs/screen/wizard-welcome.png)
 
 1. Download `LocalServer7-Setup-0.1.0.exe`.
-2. Run it. It installs to `%LOCALAPPDATA%\Local Server 7` for the current user — no administrator
-   password, no `Program Files`, nothing in the registry except the uninstall entry and the optional
-   autostart value.
+2. Run it. It installs to `C:\Local Server 7` for everyone by default — one UAC prompt, the same place
+   the classic Windows dev stacks live. The wizard also offers **Install for me only**
+   (`%LOCALAPPDATA%\Local Server 7`), which needs no administrator rights.
 3. Start **Local Server 7** from the Start menu. Optional tasks: desktop shortcut, start with Windows
    (runs in the notification area).
 
@@ -71,24 +75,37 @@ usr/state.json          pids of services this app started (crash recovery)
 | Web server | Apache (mod_php when the PHP build is thread-safe, FastCGI otherwise) or Nginx + `php-cgi`; config-test output, per-site access/error logs |
 | PHP | Multiple builds discovered or installed, managed `php.ini` per version, extension checkboxes, memory/upload/execution limits, switching restarts only what is needed |
 | Sites & domains | `www/<name>` → `name.test` vhost, framework detection (Laravel/Symfony/CI4/WordPress/static), per-site PHP version, HTTPS vhost, hosts entries |
-| Databases | Built-in browser: database list with size, tables with engine/rows/KB, SQL runner with a result grid, new/drop database, dump-all backups and restore. Opens the phpMyAdmin or Adminer already installed on the PC when there is one |
+| Databases | **phpMyAdmin 5.2 built in** — one click installs it into `bin/apps/phpMyAdmin`, writes `config.inc.php` for this instance and serves it at `http://localhost/__db/`; a Laragon/XAMPP copy is used when there is no managed one. Plus a database list with size, table grid, SQL runner with a result grid, new/drop database, dump-all backups and restore |
 | Quick Apps | WordPress (salts + wp-config), Laravel (`.env`, `APP_KEY`, `storage:link`), Symfony, CodeIgniter 4, Next.js, or any ZIP/Git template in `apps.json` |
 | Tools | Port Doctor (owner, “this app” vs “conflict”, free port), hosts editor, PATH manager, log viewer with follow, certificate regeneration, terminal with the stack on `PATH` |
 | Signing | `scripts/build-installer.ps1` builds and signs in one step; `scripts/sign.ps1` works with a PFX, a store thumbprint or a self-signed test certificate |
 | Mail | Mailpit SMTP catcher + web inbox, one click from the dock |
+| Master switch | One control on the dashboard turns Apache/Nginx, MySQL, PHP and Mailpit on or off together; optional stop-on-exit in Preferences |
+| Live installs | Laravel, Symfony, CodeIgniter and Next.js install in their own console window so every composer/git line is visible; the app wires database, `.env` and vhost when the window finishes |
 
-## Open source
+## Free software, no online services
 
 Local Server 7 is released under the [MIT license](LICENSE). You may use, modify, rebrand and
 redistribute it, including commercially, as long as the copyright notice stays.
 
+There is **no account, no licence key, no trial, no activation, no telemetry and no update server**.
+Nothing in the app talks to the internet on its own: the build catalogue is the file
+`resources/manifests/versions.json` that ships inside the install folder, and the only outbound
+requests are the ones you start yourself by pressing **Download** on a PHP/MySQL build (that goes
+directly to the vendor's HTTPS URL). All sites, databases, logs and preferences stay inside the
+install folder on this PC.
+
+- Install it whenever you like, remove it whenever you like: **Settings → Remove Local Server 7**
+  runs the same uninstaller that is listed in Windows *Apps & features*.
+- The uninstaller asks first whether to keep `www/` (websites), `data/` (databases), `usr/`
+  (settings) and `bin/` (runtimes). Answer **No** to wipe everything.
 - Third-party components keep their own licenses — see the list at the end of [`LICENSE`](LICENSE).
 - The installer ships **no** server binaries: it discovers and runs the PHP, Apache, Nginx, MySQL and
   Mailpit builds already on the machine.
 - Contributions are welcome — read [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ```powershell
-git clone https://github.com/olance-ai/localserver7.git
+# the source tree you already have on this PC
 cd localserver7
 npm install
 npm start

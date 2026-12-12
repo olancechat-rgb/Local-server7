@@ -480,6 +480,46 @@ select.field { appearance: none; background-image: none; cursor: pointer; }
 .tile-primary .tile-hint { color: rgba(255, 255, 255, 0.78); }
 .tile-primary .tile-icon { background: rgba(255, 255, 255, 0.18); }
 
+/* master power switch: one control for the whole stack */
+.power-tile {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 0 16px;
+  text-align: left;
+}
+.power-tile.is-on {
+  background: var(--accent);
+  border-color: var(--accent-2);
+  color: #fff;
+}
+.power-tile.is-on:hover { background: var(--accent-2); border-color: var(--accent-2); }
+.power-tile.is-off { background: var(--card); }
+.power-knob {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--field);
+  color: #667085;
+  transition: background 140ms ease, color 140ms ease;
+}
+.power-tile.is-on .power-knob { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.power-tile.is-off .power-knob { color: #98a2b3; }
+.power-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.power-state { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.power-tile.is-on .power-state { color: #fff; }
+.power-tile.is-off .power-state { color: #344054; }
+.power-action { font-size: 10.5px; }
+.power-tile.is-on .power-action { color: rgba(255, 255, 255, 0.85); }
+.power-tile.is-off .power-action { color: var(--muted); }
+.power-meta { font-size: 9.5px; }
+.power-tile.is-on .power-meta { color: rgba(255, 255, 255, 0.7); }
+.power-tile.is-off .power-meta { color: var(--faint); }
+
 .app-tile {
   display: flex;
   flex-direction: column;

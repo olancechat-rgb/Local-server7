@@ -5,8 +5,10 @@
 ; Needs:  release\LocalServer7-portable\   (node scripts/package-portable.mjs)
 ;
 ; Design notes
-;   * per-user install (PrivilegesRequired=lowest): no UAC, no Program Files,
-;     because the app writes databases, logs and sites next to itself
+;   * installed in C:\Local Server 7 by default (one UAC prompt), like the
+;     classic Windows dev stacks; the wizard can do a per-user install without
+;     admin rights when needed, because the app writes databases, logs and
+;     sites next to itself
 ;   * the whole portable tree ships, but www/ data/ usr/ etc/ bin/ are created
 ;     empty and never removed by the uninstaller - installing again keeps every
 ;     website, database and preference
@@ -35,14 +37,19 @@ AppPublisher={#AppPublisher}
 AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}
 AppUpdatesURL={#AppUrl}
-DefaultDirName={autopf}\{#AppName}
+DefaultDirName=C:\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 AllowNoIcons=yes
 
-; per-user: no admin rights, and the install folder stays writable for MySQL
-PrivilegesRequired=lowest
+; installed for everyone by default so it can live in C:\\Local Server 7, where
+; MySQL and the web server need to write; the wizard still offers a per-user
+; install for a machine without administrator rights
+PrivilegesRequired=admin
+; admin install lands in C:\Local Server 7 like the classic Windows stacks;
+; the wizard still offers a per-user install for machines without admin rights
+PrivilegesRequiredOverridesAllowed=dialog
 
 OutputDir=..\release
 OutputBaseFilename=LocalServer7-Setup-{#AppVersion}
@@ -83,22 +90,23 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "startup";     Description: "Start {#AppName} with Windows (in the notification area)"; GroupDescription: "Startup:"
 
 [Dirs]
+Name: "{app}";                               Permissions: users-modify
 ; Created on first install, kept on every reinstall and on uninstall.
-Name: "{app}\bin";                           Flags: uninsneveruninstall
-Name: "{app}\etc";                           Flags: uninsneveruninstall
-Name: "{app}\etc\apache2";                   Flags: uninsneveruninstall
-Name: "{app}\etc\apache2\sites-enabled";     Flags: uninsneveruninstall
-Name: "{app}\etc\nginx";                     Flags: uninsneveruninstall
-Name: "{app}\etc\nginx\sites-enabled";       Flags: uninsneveruninstall
-Name: "{app}\etc\ssl";                       Flags: uninsneveruninstall
-Name: "{app}\data";                          Flags: uninsneveruninstall
-Name: "{app}\data\backups";                  Flags: uninsneveruninstall
-Name: "{app}\data\mysql";                    Flags: uninsneveruninstall
-Name: "{app}\www";                           Flags: uninsneveruninstall
-Name: "{app}\usr";                           Flags: uninsneveruninstall
-Name: "{app}\usr\logs";                      Flags: uninsneveruninstall
-Name: "{app}\usr\tmp";                       Flags: uninsneveruninstall
-Name: "{app}\usr\cache";                     Flags: uninsneveruninstall
+Name: "{app}\bin";                           Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\etc";                           Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\etc\apache2";                   Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\etc\apache2\sites-enabled";     Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\etc\nginx";                     Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\etc\nginx\sites-enabled";       Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\etc\ssl";                       Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\data";                          Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\data\backups";                  Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\data\mysql";                    Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\www";                           Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\usr";                           Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\usr\logs";                      Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\usr\tmp";                       Permissions: users-modify; Flags: uninsneveruninstall
+Name: "{app}\usr\cache";                     Permissions: users-modify; Flags: uninsneveruninstall
 
 [Files]
 ; Program files only. User data folders are excluded so an upgrade can never

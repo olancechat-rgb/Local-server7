@@ -19,7 +19,8 @@ const mysql = require('./lib/mysql')
 const versions = require('./lib/versions')
 const apps = require('./lib/apps')
 const dbuis = require('./lib/dbuis')
-const auth = require('./lib/auth')
+const phpmyadmin = require('./lib/phpmyadmin')
+const uninstall = require('./lib/uninstall')
 const certs = require('./lib/certs')
 const phplib = require('./lib/php')
 const stats = require('./lib/stats')
@@ -124,7 +125,7 @@ const handlers = {
       settings: settings.get(),
       services: services.snapshot(),
       runtimes: scan,
-      auth: auth.state(),
+      install: uninstall.info(),
       sites: sitesLib.list(),
       apps: apps.list().apps,
       catalogue: mf,
@@ -164,7 +165,6 @@ const handlers = {
       sites: sitesLib.list(),
       databases: dbs,
       runtimes: scanAll(),
-      auth: auth.state(),
       stats: stats.snapshot(services.snapshot()),
     }
   },
@@ -328,8 +328,10 @@ const handlers = {
   /* -------------------------------------------------------------- settings */
   'settings.get': async () => settings.get(),
   'settings.patch': async ({ patch }) => {
+    const mysqlBefore = JSON.stringify({ port: settings.get('ports.mysql'), pass: settings.get('mysql.rootPassword') })
     const before = JSON.stringify({ ports: settings.get('ports'), web: settings.get('web') })
     settings.patch(patch || {})
+    if (mysqlBefore !== JSON.stringify({ port: settings.get('ports.mysql'), pass: settings.get('mysql.rootPassword') })) phpmyadmin.refresh()
     const after = JSON.stringify({ ports: settings.get('ports'), web: settings.get('web') })
     if (before !== after) {
       await sitesLib.sync().catch(() => {})
@@ -385,10 +387,13 @@ const handlers = {
     return { ok: res.code === 0 }
   },
 
-  /* ------------------------------------------------------------------- auth */
-  'auth.state': async () => auth.state(),
-  'auth.login': async ({ email, password }) => auth.login(email, password),
-  'auth.logout': async () => auth.logout(),
+  /* ---------------------------------------------------- install / remove */
+  'app.installInfo': async () => uninstall.info(),
+  'app.uninstall': async () => {
+    const exe = uninstall.launch()
+    setTimeout(() => { try { require('electron').app.quit() } catch {} }, 400)
+    return { ok: true, uninstaller: exe }
+  },
 
   /* ------------------------------------------------------------------ shell */
   'shell.openExternal': async ({ url }) => openExternal(url),
@@ -416,6 +421,16 @@ const handlers = {
     const url = `http://localhost${port === 80 ? '' : ':' + port}${dbuis.urlPath()}`
     await openExternal(url).catch(() => {})
     return { ok: true, mode: 'external', url, ui: ui.label }
+  },
+  /* ------------------------------------------------------------ phpMyAdmin */
+  'phpmyadmin.state': async () => phpmyadmin.state(),
+  'phpmyadmin.install': async ({ zip } = {}) => phpmyadmin.install({ zip, onProgress: (p) => services.emit('progress', { app: 'phpmyadmin', ...p }) }),
+  'phpmyadmin.refresh': async () => ({ ok: phpmyadmin.refresh(), ...phpmyadmin.state() }),
+  'dialog.pickFile': async ({ title, filters }) => {
+    const { dialog, BrowserWindow } = require('electron')
+    const win = BrowserWindow.getAllWindows()[0]
+    const res = await dialog.showOpenDialog(win, { title: title || 'Select file', properties: ['openFile'], filters: filters || [{ name: 'Zip', extensions: ['zip'] }] })
+    return { canceled: res.canceled, file: res.canceled ? null : res.filePaths[0] }
   },
   'db.detect': async () => {
     const ui = dbuis.detect()

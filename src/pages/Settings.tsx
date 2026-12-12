@@ -34,6 +34,20 @@ export default function Settings ({ boot, toast, onReload }: {
 
   const extras = (boot.settings.runtimes as any).extra || []
 
+  const uninstall = async () => {
+    const ok = window.confirm(
+      'Start the uninstaller for Local Server 7?\n\n' +
+      'The app closes first. The uninstaller then asks whether to keep www/ (websites), data/ (databases), usr/ (settings) and bin/ (runtimes).'
+    )
+    if (!ok) return
+    try {
+      await call('app.uninstall')
+      toast('Uninstaller starting…', 'info')
+    } catch (err: any) {
+      toast(err.message, 'bad')
+    }
+  }
+
   return (
     <div className="grid gap-3 pb-2 lg:grid-cols-2">
       {/* server + virtual hosts */}
@@ -93,7 +107,9 @@ export default function Settings ({ boot, toast, onReload }: {
         <div className="grid gap-2">
           <Row title="Start services with the app" hint="Launches the web server, MySQL and Mailpit automatically" value={boot.settings.startup.services} onChange={(v) => save('startup', { startup: { services: v } })} />
           <Row title="Keep running in the tray" hint="Closing the window keeps every service alive" value={boot.settings.startup.tray} onChange={(v) => save('tray', { startup: { tray: v }, window: { closeToTray: v, minimizeToTray: v } })} />
+          <Row title="Stop every service when the app closes" hint="On: quitting the app also stops Apache/Nginx, MySQL, PHP and Mailpit. Off: they keep running." value={boot.settings.startup.stopOnExit} onChange={(v) => save('stopOnExit', { startup: { stopOnExit: v } })} />
           <Row title="Open browser on start" hint="Visit http://localhost once the stack is live" value={boot.settings.web.openBrowserOnStart} onChange={(v) => save('open', { web: { openBrowserOnStart: v } })} />
+          <Row title="Live terminal for installs" hint="Laravel/Symfony/Next.js install in their own console window so you can watch every line" value={boot.settings.apps.liveTerminal} onChange={(v) => save('liveTerminal', { apps: { liveTerminal: v } })} />
         </div>
       </Card>
 
@@ -127,24 +143,27 @@ export default function Settings ({ boot, toast, onReload }: {
         </div>
       </Card>
 
-      {/* license */}
+      {/* this PC only */}
       <Card className="lg:col-span-2">
-        <SectionTitle title="License & build" hint="Local Server 7 ships under the MIT license — no account, no trial, no phone-home." />
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <SectionTitle
+          title="This PC only"
+          hint="Free software (MIT). No account, no online service, no update server, no telemetry - the app never calls the internet on its own."
+        />
+        <div className="grid gap-3 sm:grid-cols-[1.1fr_1fr_1fr_auto]">
           <div>
-            <p className="text-[10px] uppercase tracking-wider muted">Distribution</p>
-            <p className="mt-0.5 text-[12px] font-semibold">Open source (MIT)</p>
-            <p className="text-[10px] faint">Free to use, modify and redistribute</p>
+            <p className="text-[10px] uppercase tracking-wider muted">Your copy</p>
+            <p className="mt-0.5 text-[12px] font-semibold">{boot.install.installed ? 'Installed on this PC' : 'Portable folder'}</p>
+            <p className="text-[10px] faint">v{boot.about.version} · {boot.install.installed ? 'wizard install · uninstall any time' : 'no uninstaller - delete the folder'}</p>
           </div>
           <div>
-            <p className="text-[10px] uppercase tracking-wider muted">Vendor</p>
-            <p className="mt-0.5 text-[12px] font-semibold">{boot.about.vendor}</p>
-            <button className="link text-[10px]" onClick={() => call('shell.openExternal', { url: 'https://www.olance.com.bd' })}>olance.com.bd</button>
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider muted">Install folder</p>
+            <p className="text-[10px] uppercase tracking-wider muted">Folder</p>
             <p className="mono mt-0.5 truncate text-[10.5px]" title={boot.paths.root}>{boot.paths.root}</p>
-            <p className="text-[10px] faint">v{boot.about.version} · portable</p>
+            <p className="text-[10px] faint">sites, databases and settings live here</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wider muted">Made by</p>
+            <p className="mt-0.5 text-[12px] font-semibold">{boot.about.vendor}</p>
+            <p className="text-[10px] faint">MIT license · source included</p>
           </div>
           <div className="flex flex-wrap items-start gap-1.5">
             <Btn size="sm" icon="folder" onClick={() => call('shell.openPath', { target: boot.paths.root })}>Open folder</Btn>
@@ -152,10 +171,28 @@ export default function Settings ({ boot, toast, onReload }: {
             <Btn size="sm" icon="terminal" onClick={() => call('shell.revealLogs')}>Logs</Btn>
           </div>
         </div>
+
+        <div className="mt-3 rounded-md p-3" style={{ background: 'var(--field)', border: '1px solid var(--line-2)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[11.5px] font-medium">Remove Local Server 7 from this PC</p>
+              <p className="text-[10px] muted">
+                {boot.install.installed
+                  ? 'Runs the uninstaller. It asks first whether to keep your websites (www), databases (data), settings and runtimes - answer No to wipe everything.'
+                  : 'Portable copy: close the app and delete the folder. Everything you made is inside it.'}
+              </p>
+            </div>
+            {boot.install.installed
+              ? <Btn size="sm" icon="trash" onClick={uninstall}>Uninstall…</Btn>
+              : <Btn size="sm" icon="folder" onClick={() => call('shell.openPath', { target: boot.paths.root })}>Show folder</Btn>}
+          </div>
+        </div>
+
         <div className="mt-2.5 flex flex-wrap gap-1.5">
-          <Chip tone="ok">auth bypassed</Chip>
+          <Chip tone="ok">no account</Chip>
+          <Chip tone="ok">no license key</Chip>
           <Chip>no telemetry</Chip>
-          <Chip>offline first</Chip>
+          <Chip>works offline</Chip>
           <Chip>{boot.runtimes.sources?.length || 0} runtime sources scanned</Chip>
         </div>
       </Card>

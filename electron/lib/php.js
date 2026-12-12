@@ -68,8 +68,19 @@ function ensureIni (rt) {
   text = setKey(text, 'max_execution_time', String(s.maxExecutionTime || 300))
   text = setKey(text, 'max_input_time', String(s.maxExecutionTime || 300))
 
+  for (const name of DEFAULT_EXTENSIONS) text = enableIfPresent(text, rt, name)
   fs.writeFileSync(target, text, 'utf8')
   return target
+}
+
+/** Extensions a database UI and a normal PHP app need; enabled when the dll exists. */
+const DEFAULT_EXTENSIONS = ['mysqli', 'pdo_mysql', 'mbstring', 'openssl', 'curl', 'fileinfo', 'zip', 'gd', 'exif', 'intl', 'sodium']
+
+function enableIfPresent (text, rt, name) {
+  if (!fs.existsSync(path.join(rt.dir, 'ext', 'php_' + name + '.dll'))) return text
+  const re = new RegExp('^\\s*;?\\s*extension\\s*=\\s*"?\\s*php_' + name + '(?:\\.dll)?\\s*"?\\s*$', 'mi')
+  if (re.test(text)) return text.replace(re, 'extension=' + name)
+  return text.trimEnd() + String.fromCharCode(10) + 'extension=' + name + String.fromCharCode(10)
 }
 
 function extDir (rt) { return path.join(rt.dir, 'ext') }

@@ -1,5 +1,5 @@
 import React from 'react'
-import { call, type Bootstrap, type ServiceInfo } from '../lib/api'
+import { call, subscribe, type Bootstrap, type ServiceInfo } from '../lib/api'
 import { Btn, Card, Chip, Field, Modal, SectionTitle } from '../components/ui'
 import { Icon } from '../components/Icons'
 
@@ -25,6 +25,9 @@ export default function Databases ({ boot, services, toast }: {
   const [newName, setNewName] = React.useState('')
   const [ui, setUi] = React.useState<{ ok: boolean; label?: string; id?: string } | null>(null)
   const [busy, setBusy] = React.useState<string | null>(null)
+  const [pma, setPma] = React.useState<any>(null)
+  const [pmaBusy, setPmaBusy] = React.useState<string | null>(null)
+  const [pmaPct, setPmaPct] = React.useState(0)
 
   const loadDbs = React.useCallback(async () => {
     if (!up) { setDbs([]); return }
@@ -50,6 +53,10 @@ export default function Databases ({ boot, services, toast }: {
   React.useEffect(() => { loadTables(active) }, [active, loadTables])
   React.useEffect(() => { call<any>('mysql.backups').then(setBackups).catch(() => {}) }, [])
   React.useEffect(() => { call<any>('db.detect').then(setUi).catch(() => setUi({ ok: false })) }, [])
+  React.useEffect(() => { call<any>('phpmyadmin.state').then(setPma).catch(() => {}) }, [])
+  React.useEffect(() => subscribe('progress', (p: any) => {
+    if (p && p.app === 'phpmyadmin') { setPmaPct(Number(p.percent) || 0); setPmaBusy(p.message || 'Working…') }
+  }), [])
 
   const run = async (statement?: string) => {
     const text = (statement ?? sqlText).trim().replace(/;$/, '')
@@ -68,6 +75,21 @@ export default function Databases ({ boot, services, toast }: {
       toast(err.message, 'bad')
     } finally {
       setRunning(false)
+    }
+  }
+
+  const installPma = async () => {
+    setPmaBusy('Starting…')
+    setPmaPct(0)
+    try {
+      const res = await call<any>('phpmyadmin.install', {})
+      setPma(res)
+      toast(res.already ? 'phpMyAdmin is already installed' : `phpMyAdmin ${res.version || ''} installed`, 'ok')
+    } catch (err: any) {
+      toast(err.message, 'bad')
+    } finally {
+      setPmaBusy(null)
+      setPmaPct(0)
     }
   }
 
@@ -157,10 +179,29 @@ export default function Databases ({ boot, services, toast }: {
 
         <div className="mt-auto grid gap-1.5">
           <Btn icon="plus" size="sm" onClick={() => setCreating(true)} disabled={!up || busy === 'create'}>New database</Btn>
-          <Btn icon="external" size="sm" onClick={openPhpMyAdmin}>
-            {ui?.ok ? `Open ${ui.label}` : 'Open database UI'}
-          </Btn>
-          {!ui?.ok && <p className="text-[9.5px] faint">No phpMyAdmin found — this page works without one.</p>}
+          {pma?.installed ? (
+            <Btn icon="external" size="sm" onClick={openPhpMyAdmin}>Open phpMyAdmin</Btn>
+          ) : (
+            <Btn icon="download" size="sm" onClick={installPma} disabled={!!pmaBusy}>Install phpMyAdmin</Btn>
+          )}
+          {pmaBusy && (
+            <div className="rounded-md px-2 py-1.5" style={{ background: 'var(--field)', border: '1px solid var(--line-2)' }}>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="truncate text-[9.5px] muted">{pmaBusy}</span>
+                <span className="tnum text-[9.5px] faint">{Math.round(pmaPct)}%</span>
+              </div>
+              <div className="h-1 overflow-hidden rounded-full" style={{ background: 'var(--line-2)' }}>
+                <div className="h-full rounded-full transition-all" style={{ width: `${Math.max(4, pmaPct)}%`, background: 'var(--accent)' }} />
+              </div>
+            </div>
+          )}
+          <p className="text-[9.5px] faint">
+            {pma?.managed
+              ? `phpMyAdmin ${pma.version || ''} in bin/apps · served at /__db/`
+              : pma?.installed
+                ? `Using the ${pma.source} copy · install your own to keep it inside this folder`
+                : 'One click installs phpMyAdmin 5.2 into bin/apps and serves it at /__db/'}
+          </p>
         </div>
       </Card>
 

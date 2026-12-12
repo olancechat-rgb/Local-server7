@@ -14,6 +14,7 @@ const mysql = require('./mysql')
 const discovery = require('./discovery')
 const logger = require('./logger')
 const { run } = require('./process')
+const { openTerminal } = require('./terminal')
 const services = require('./services')
 
 function manifest () {
@@ -146,17 +147,37 @@ async function create ({ appId, name, php, ssl, onProgress }) {
     if (!git) throw new Error('Git is required for this template but was not found')
     notify({ phase: 'download', message: 'Cloning repository', percent: 20 })
     const repo = entry.url.replace('{version}', entry.version || '')
-    const res = await run(git, ['clone', '--depth', '1', repo, dir], { timeout: 900000 })
-    if (res.code !== 0) throw new Error('git clone failed: ' + (res.stderr || '').slice(0, 400))
+    if (settings.get('apps.liveTerminal', true)) {
+      await openTerminal({
+        title: `Cloning ${entry.name} - ${clean}`,
+        cwd: sites.webRoot(),
+        args: [git, 'clone', '--depth', '1', repo, clean],
+        onProgress: notify,
+      })
+    } else {
+      const res = await run(git, ['clone', '--depth', '1', repo, dir], { timeout: 900000 })
+      if (res.code !== 0) throw new Error('git clone failed: ' + (res.stderr || '').slice(0, 400))
+    }
   } else if (entry.kind === 'composer') {
     const phpBin = phpExe()
     const phar = composerPhar()
     if (!phpBin || !phar) throw new Error('Composer or PHP is missing — install them from Versions first')
+    const composerEnv = { COMPOSER_HOME: path.join(paths.usr, 'composer') }
     notify({ phase: 'download', message: `composer create-project ${entry.package}`, percent: 20 })
-    const res = await run(phpBin, [phar, 'create-project', entry.package, dir, '--prefer-dist', '--no-interaction', '--no-scripts'], {
-      timeout: 1800000, env: { COMPOSER_HOME: path.join(paths.usr, 'composer') },
-    })
-    if (res.code !== 0) throw new Error('composer failed: ' + ((res.stderr || res.stdout) || '').slice(-600))
+    if (settings.get('apps.liveTerminal', true)) {
+      await openTerminal({
+        title: `Installing ${entry.name} - ${clean}`,
+        cwd: sites.webRoot(),
+        args: [phpBin, phar, 'create-project', entry.package, clean, '--prefer-dist', '--no-interaction', '--no-scripts'],
+        env: composerEnv,
+        onProgress: notify,
+      })
+    } else {
+      const res = await run(phpBin, [phar, 'create-project', entry.package, dir, '--prefer-dist', '--no-interaction', '--no-scripts'], {
+        timeout: 1800000, env: composerEnv,
+      })
+      if (res.code !== 0) throw new Error('composer failed: ' + ((res.stderr || res.stdout) || '').slice(-600))
+    }
   } else {
     throw new Error('Unsupported app kind: ' + entry.kind)
   }

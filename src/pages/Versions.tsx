@@ -50,8 +50,8 @@ export default function Versions ({ boot, toast, refresh }: {
     try {
       const data = await call<any>('versions.manifest', { refresh: true })
       setCatalogue(data)
-      const count = ['php', 'mysql', 'apache', 'nginx', 'mailpit'].reduce((n, k) => n + (data[k]?.length || 0), 0)
-      toast(data.online ? `Cloud catalogue loaded · ${count} builds available` : `Cloud unreachable — bundled catalogue (${count} builds)`, data.online ? 'ok' : 'info')
+      const count = ['php', 'mysql', 'apache', 'nginx', 'mailpit', 'node', 'python'].reduce((n, k) => n + (data[k]?.length || 0), 0)
+      toast(`Bundled catalogue · ${count} builds available`, 'ok')
     } catch (err: any) {
       toast(err.message, 'bad')
     } finally {
@@ -127,7 +127,7 @@ export default function Versions ({ boot, toast, refresh }: {
         />
         <div className="flex items-center gap-2">
           <Btn size="sm" icon="upload" onClick={() => setAddingKind(addingKind || 'php')}>Add folder</Btn>
-          <Btn size="sm" variant="primary" icon="refresh" onClick={checkCatalogue} disabled={checking}>{checking ? 'Checking…' : 'Check cloud catalogue'}</Btn>
+          <Btn size="sm" variant="primary" icon="refresh" onClick={checkCatalogue} disabled={checking}>{checking ? 'Reading…' : 'Show catalogue'}</Btn>
         </div>
       </div>
 
@@ -179,13 +179,13 @@ export default function Versions ({ boot, toast, refresh }: {
 
           <Card className="!p-4">
             <SectionTitle
-              title="Cloud catalogue"
-              hint={catalogue ? (catalogue.online ? `Live from ${catalogue.url}` : 'Offline — bundled manifest in use') : 'Fetch the manifest your team publishes, so new builds appear without an app update.'}
+              title="Build catalogue"
+              hint={catalogue ? 'Bundled with this copy — nothing is downloaded until you press Download on one build' : 'The list of known builds that ships inside the app.'}
               right={<Btn size="sm" variant="ghost" icon="external" onClick={() => call('settings.openConfig')}>Config</Btn>}
             />
             {!catalogue && (
               <div className="rounded-xl px-3 py-4 text-[11.5px] muted" style={{ background: 'var(--field)', border: '1px dashed var(--line)' }}>
-                Press <b>Check cloud catalogue</b> to pull <span className="mono">{boot.settings.updates.manifestUrl}</span>. Until then the bundled manifest at <span className="mono">resources/manifests/versions.json</span> is used.
+                Press <b>Show catalogue</b> to list the builds inside <span className="mono">resources/manifests/versions.json</span>. No server, no account — the file travels with the app.
               </div>
             )}
             {catalogue && (

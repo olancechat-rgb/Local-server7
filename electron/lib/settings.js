@@ -24,7 +24,10 @@ const DEFAULTS = {
     server: 'apache',
     tld: 'test',
     autoSsl: false,
-    autoVirtualHosts: true,    openBrowserOnStart: false,    // loopback by default - a dev stack on :80 must not answer the internet    lan: false,
+    autoVirtualHosts: true,
+    openBrowserOnStart: false,
+    // loopback by default - a dev stack on :80 must not answer the internet
+    lan: false,
   },
   ports: {
     http: 80,
@@ -45,6 +48,7 @@ const DEFAULTS = {
   startup: {
     services: true,
     tray: true,
+    stopOnExit: false,
   },
   php: {
     memoryLimit: '512M',
@@ -55,19 +59,8 @@ const DEFAULTS = {
   mysql: {
     rootPassword: '',
   },
-  auth: {
-    enabled: false,
-    apiBase: 'https://www.olance.com.bd/api/v1',
-    email: null,
-    token: null,
-    tokenExpiresAt: null,
-    trialStartedAt: null,
-    plan: null,
-    lastSyncAt: null,
-  },
-  updates: {
-    manifestUrl: 'https://cdn.olance.com.bd/localserver7/manifest.json',
-    channel: 'stable',
+  apps: {
+    liveTerminal: true,
   },
   ui: {
     lastPage: 'dashboard',

@@ -90,7 +90,10 @@ function createWindow () {
         try {
           await win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(page)}`)
           await wait(4200)
-          await win.webContents.executeJavaScript(`document.querySelector('main')?.scrollTo(0,0); window.scrollTo(0,0); document.activeElement?.blur?.()`).catch(() => {})
+          const shotBottom = process.env.LS7_SHOT_SCROLL === 'bottom'
+          await win.webContents.executeJavaScript(shotBottom
+            ? `{ const m = document.querySelector('main'); if (m) m.scrollTop = m.scrollHeight; window.scrollTo(0, document.body.scrollHeight); document.activeElement?.blur?.() }`
+            : `document.querySelector('main')?.scrollTo(0,0); window.scrollTo(0,0); document.activeElement?.blur?.()`).catch(() => {})
           await wait(400)
           await win.webContents.executeJavaScript('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))))').catch(() => {})
           const img = await win.webContents.capturePage()
@@ -123,6 +126,22 @@ function createWindow () {
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
+}
+
+let closing = false
+/**
+ * Quit once, from anywhere (tray, window, OS). When the user asked for
+ * "stop everything when the app closes", services are stopped first so no
+ * mysqld/httpd keeps running behind an empty desktop.
+ */
+async function quitApp () {
+  if (closing) return
+  closing = true
+  if (settings.get('startup.stopOnExit')) {
+    try { await services.stopAll() } catch (err) { logger.warn('main', 'stop on exit: ' + err.message) }
+  }
+  quitting = true
+  app.quit()
 }
 
 let boundsTimer = null
@@ -163,7 +182,7 @@ function rebuildTray () {
     { label: 'Web Root', click: () => shell.openPath(path.join(paths.root, settings.get('web.root', 'www'))) },
     { label: 'Logs', click: () => shell.openPath(paths.logs) },
     { type: 'separator' },
-    { label: 'Quit Local Server 7', click: () => { quitting = true; app.quit() } },
+    { label: 'Quit Local Server 7', click: () => { quitApp() } },
   ])
   tray.setToolTip(`Local Server 7 — ${web?.label} ${dot(web)}, MySQL ${dot(db)}`)
   tray.setContextMenu(menu)
@@ -215,6 +234,9 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('window-all-closed', () => { if (quitting) app.quit() })
-  app.on('before-quit', async () => { quitting = true })
+  app.on('before-quit', (e) => {
+    if (!closing && settings.get('startup.stopOnExit') && !SHOT) { e.preventDefault(); quitApp(); return }
+    quitting = true
+  })
   app.on('activate', () => { if (!win) createWindow(); else win.show() })
 }

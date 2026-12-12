@@ -1,16 +1,16 @@
 'use strict'
 /**
- * Version manager.
+ * Version manager - catalogue only.
  *
- * The catalogue comes from a cloud manifest (so new PHP/MySQL builds appear in
- * every installed app without a release), with a bundled copy as offline
- * fallback. Installs land in <root>/bin/<kind>/<name> which the portable
- * layout already treats as a first-class runtime source.
+ * There is no cloud manifest and no update server: the list of known PHP,
+ * MySQL, Apache, Nginx, Mailpit, Node and Python builds ships inside the app
+ * (resources/manifests/versions.json). Nothing is fetched unless the user
+ * presses Download for one specific build, and that request goes straight to
+ * the vendor's own URL.
  */
 const fs = require('fs')
 const path = require('path')
 const { paths } = require('./paths')
-const settings = require('./settings')
 const discovery = require('./discovery')
 const net = require('./net')
 const logger = require('./logger')
@@ -19,21 +19,23 @@ const { run } = require('./process')
 const KINDS = ['php', 'mysql', 'apache', 'nginx', 'mailpit', 'node', 'python']
 
 function localManifest () {
-  return net.readJson(paths.manifestLocal, { schema: 1, generatedAt: null, php: [], mysql: [], apache: [], nginx: [], mailpit: [], node: [], python: [] })
+  return net.readJson(paths.manifestLocal, {
+    schema: 1,
+    generatedAt: null,
+    php: [],
+    mysql: [],
+    apache: [],
+    nginx: [],
+    mailpit: [],
+    node: [],
+    python: []
+  })
 }
 
+/** The bundled catalogue. `refresh` only re-reads the file from disk. */
 async function manifest ({ refresh = false } = {}) {
   const base = localManifest()
-  if (!refresh) return { ...base, source: 'bundled', online: false }
-  const url = settings.get('updates.manifestUrl')
-  try {
-    const remote = await net.fetchJson(url, 9000)
-    const merged = { ...base, ...remote, source: 'cloud', online: true, url }
-    return merged
-  } catch (err) {
-    logger.warn('versions', `cloud manifest unavailable (${err.message}); using bundled catalogue`)
-    return { ...base, source: 'bundled', online: false, error: err.message }
-  }
+  return { ...base, source: 'bundled', online: false, refreshed: !!refresh }
 }
 
 function binDir (kind) { return path.join(paths.bin, kind) }
@@ -71,7 +73,7 @@ async function install (kind, entry, onProgress) {
 
   const found = discovery.pick(installed(kind), entry.version)
   onProgress && onProgress({ phase: 'done', percent: 100, dir: target })
-  logger.info('versions', `installed ${kind} ${entry.version} → ${target}`)
+  logger.info('versions', `installed ${kind} ${entry.version} -> ${target}`)
   return { ok: true, kind, version: entry.version, dir: target, detected: found || null }
 }
 

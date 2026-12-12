@@ -47,18 +47,12 @@ export interface Site {
   hasDocroot: boolean
 }
 
-export interface AuthState {
-  enabled: boolean
-  loggedIn: boolean
-  email: string | null
-  plan: string | null
-  trialStartedAt: string | null
-  trialDaysLeft: number | null
-  trialTotalDays: number
-  offlineValidUntil: string | null
-  expired: boolean
-  apiBase: string
-  offline: boolean
+/** Where this copy came from: a wizard install (uninstaller present) or the portable zip. */
+export interface InstallState {
+  installed: boolean
+  portable: boolean
+  uninstaller: string | null
+  root: string
 }
 
 export interface Settings {
@@ -67,11 +61,10 @@ export interface Settings {
   web: { server: 'apache' | 'nginx'; tld: string; autoSsl: boolean; autoVirtualHosts: boolean; openBrowserOnStart: boolean; lan: boolean }
   ports: { http: number; https: number; mysql: number; smtp: number; mailHttp: number; phpFcgi: number }
   runtimes: Record<string, unknown>
-  startup: { services: boolean; tray: boolean }
+  startup: { services: boolean; tray: boolean; stopOnExit: boolean }
   php: { memoryLimit: string; uploadMaxFilesize: string; postMaxSize: string; maxExecutionTime: number }
   mysql: { rootPassword: string }
-  auth: Record<string, unknown>
-  updates: { manifestUrl: string; channel: string }
+  apps: { liveTerminal: boolean }
   ui: { lastPage: string }
 }
 
@@ -95,7 +88,7 @@ export interface Bootstrap {
   settings: Settings
   services: ServiceInfo[]
   runtimes: Runtimes
-  auth: AuthState
+  install: InstallState
   sites: Site[]
   apps: AppEntry[]
   catalogue: Record<string, unknown>
@@ -221,11 +214,10 @@ async function mock<T> (method: string, _args?: unknown): Promise<T> {
       web: { server: 'apache', tld: 'test', autoSsl: true, autoVirtualHosts: true, openBrowserOnStart: false, lan: false },
       ports: { http: 80, https: 443, mysql: 3306, smtp: 1025, mailHttp: 8025, phpFcgi: 9000 },
       runtimes: {},
-      startup: { services: true, tray: true },
+      startup: { services: true, tray: true, stopOnExit: false },
       php: { memoryLimit: '512M', uploadMaxFilesize: '128M', postMaxSize: '128M', maxExecutionTime: 300 },
       mysql: { rootPassword: '' },
-      auth: {},
-      updates: { manifestUrl: 'https://cdn.olance.com.bd/localserver7/manifest.json', channel: 'stable' },
+      apps: { liveTerminal: true },
       ui: { lastPage: 'dashboard' },
     },
     services,
@@ -241,7 +233,7 @@ async function mock<T> (method: string, _args?: unknown): Promise<T> {
       node: [], python: [],
       sources: [{ label: 'Laragon · bin/php', path: 'C:/laragon/bin/php', count: 2 }],
     },
-    auth: { enabled: false, loggedIn: false, email: null, plan: null, trialStartedAt: null, trialDaysLeft: null, trialTotalDays: 14, offlineValidUntil: null, expired: false, apiBase: 'https://www.olance.com.bd/api/v1', offline: false },
+    install: { installed: false, portable: true, uninstaller: null, root: 'D:/localserver7' },
     sites: MOCK_SITES,
     apps: [
       { id: 'wordpress', name: 'WordPress', description: 'Latest stable release, wp-config pre-wired', category: 'CMS', kind: 'zip', docroot: '', requires: ['php', 'mysql'], version: '6.7' },
@@ -258,7 +250,7 @@ async function mock<T> (method: string, _args?: unknown): Promise<T> {
 
   switch (method) {
     case 'app.bootstrap': return base as unknown as T
-    case 'dashboard.read': return { services, ports: [], sites: MOCK_SITES, databases: ['sumukhan', 'olanceai', 'whmpanel', 'ibdrating'], runtimes: base.runtimes, auth: base.auth, stats: { at: Date.now(), app: { processes: 5, memoryMB: 214, cpuPercent: 1.8 }, system: base.platform } } as unknown as T
+    case 'dashboard.read': return { services, ports: [], sites: MOCK_SITES, databases: ['sumukhan', 'olanceai', 'whmpanel', 'ibdrating'], runtimes: base.runtimes, stats: { at: Date.now(), app: { processes: 5, memoryMB: 214, cpuPercent: 1.8 }, system: base.platform } } as unknown as T
     case 'services.list': return services as unknown as T
     case 'sites.list': return MOCK_SITES as unknown as T
     case 'apps.list': return { apps: base.apps } as unknown as T

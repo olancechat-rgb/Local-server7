@@ -13,7 +13,6 @@ import Versions from './pages/Versions'
 import Tools from './pages/Tools'
 import Logs from './pages/Logs'
 import SettingsPage from './pages/Settings'
-import Login from './pages/Login'
 
 type Toast = { id: number; kind: 'ok' | 'bad' | 'info'; text: string }
 
@@ -190,16 +189,6 @@ export default function App () {
           <div className="spin" style={{ color: 'var(--accent)' }}><Icon name="refresh" size={22} /></div>
           <p className="text-[11.5px] muted">Starting Local Server 7…</p>
         </div>
-      </div>
-    )
-  }
-
-  if (boot.auth.enabled && !boot.auth.loggedIn) {
-    return (
-      <div className="flex h-full flex-col">
-        <Titlebar about={boot.about} settings={boot.settings} paths={boot.paths} live={liveCount(services, boot.settings)} page={page} onNavigate={navigate} toast={toast} />
-        <Login boot={boot} onDone={async () => { const b = await call<Bootstrap>('app.bootstrap'); setBoot(b) }} />
-        <Toasts items={toasts} />
       </div>
     )
   }

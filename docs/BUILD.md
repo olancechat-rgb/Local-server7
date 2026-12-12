@@ -110,8 +110,9 @@ the certificate expires, so never sign without it.
 1. `package.json` → `version`.
 2. `resources/manifests/*.json` → bump `generatedAt` / `updatedAt` if the catalogue changed.
 3. Rebuild, re-run `node scripts/selftest.cjs`, re-package.
-4. Upload `LocalServer7-Setup-<version>.exe` (and the portable zip) plus, if you maintain one, the
-   new `versions.json` to the CDN.
+4. Copy `LocalServer7-Setup-<version>.exe` (and the portable zip) wherever you keep your own builds.
+   There is no CDN and no release host: the catalogue lives in the installer itself, so a new build
+   reaches a machine only when you copy the setup file there and run it.
 
 ## 5. Release checklist
 
