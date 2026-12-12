@@ -13,6 +13,8 @@ const SHOT = process.argv.includes('--shot')
 const SHOT_PAGE = (process.argv.find((a) => a.startsWith('--page=')) || '').split('=')[1] || 'dashboard'
 const SHOT_PAGES = (process.argv.find((a) => a.startsWith('--pages=')) || '').split('=')[1]
 const BOOT_SERVICES = process.argv.includes('--boot-services')
+// Windows autostart launches with --tray: services come up, the window stays hidden
+const START_HIDDEN = process.argv.includes('--tray')
 if (process.argv.includes('--shot')) console.log('ARGS ' + process.argv.join(' ') + ' | boot=' + BOOT_SERVICES)
 
 let win = null
@@ -67,6 +69,7 @@ function createWindow () {
   win.once('ready-to-show', () => {
     if (settings.get('window.maximized')) win.maximize()
     if (SHOT) win.showInactive()
+    else if (START_HIDDEN) { /* autostart: stay in the tray */ }
     else win.show()
   })
 
