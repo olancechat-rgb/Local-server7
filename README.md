@@ -151,6 +151,23 @@ node scripts/package-portable.mjs
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\LocalServer7.iss
 ```
 
+## Updates
+
+The app reads the latest release of this repository and offers it: a prompt with the notes, a progress
+bar, then the setup runs and the app closes. Your sites, databases and settings are untouched.
+
+Publishing a release that **must** be installed is one line in its notes:
+
+```
+Minimum version: 0.2.0
+```
+
+Every older copy then shows a blocking "Update required" window until it updates (Preferences →
+Updates can switch the check off, and the prompt links to the release page if the download fails).
+
+Releases are published with `node scripts/release-gh.cjs` after `package-portable` + ISCC — it fills
+the SHA-256 into `docs/release-notes-<version>.md` and uploads the setup and the portable zip.
+
 ## Screenshots
 
 | | |

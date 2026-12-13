@@ -1,6 +1,7 @@
 import React from 'react'
 import { call, type Bootstrap } from '../lib/api'
 import { Btn, Card, Chip, Field, Input, SectionTitle, Select, Toggle } from '../components/ui'
+import { UpdatesCard } from '../components/UpdatePanel'
 import { Icon } from '../components/Icons'
 
 export default function Settings ({ boot, toast, onReload }: {
@@ -100,6 +101,8 @@ export default function Settings ({ boot, toast, onReload }: {
           <Btn icon="wrench" onClick={() => (location.hash = 'tools')}>Port Doctor</Btn>
         </div>
       </Card>
+
+      <UpdatesCard boot={boot} toast={toast} save={(patch) => save('updates', patch)} />
 
       {/* startup */}
       <Card>

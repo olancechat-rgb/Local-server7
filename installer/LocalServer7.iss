@@ -16,7 +16,11 @@
 ;     replaced, user data is untouched, a running copy is closed automatically
 
 #define AppName        "Local Server 7"
-#define AppVersion     "0.1.0"
+; passed by scripts/build-installer.ps1 (reads package.json); the fallback
+; only matters when ISCC is run by hand
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
 #define AppPublisher   "Olance AI"
 #define AppUrl         "https://www.olance.com.bd"
 #define AppExe         "LocalServer7.exe"
@@ -121,6 +125,12 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; \
 Source: "{#SourceDir}\bin\apps\*"; DestDir: "{app}\bin\apps"; \
   Excludes: "config.inc.php"; \
   Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall skipifsourcedoesntexist
+
+; The welcome page http://localhost shows. onlyifdoesntexist means a page the
+; user edited is never replaced; uninsneveruninstall keeps it when uninstalling,
+; and the engine restores it from resources/welcome/web.html when it is missing.
+Source: "{#SourceDir}\resources\app\resources\welcome\web.html"; DestDir: "{app}\www"; DestName: "index.html"; \
+  Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{group}\{#AppName}";              Filename: "{app}\{#AppExe}"

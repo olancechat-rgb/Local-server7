@@ -127,6 +127,7 @@ export default function Sites ({ boot, sites, toast, refresh }: {
             <div className="flex items-center justify-end gap-0.5">
               <IconBtn icon="external" label="Open in browser" onClick={() => call('sites.open', { name: s.name }).catch((e) => toast(e.message, 'bad'))} />
               <IconBtn icon="folder" label="Open folder" onClick={() => call('shell.openPath', { target: s.dir })} />
+              <IconBtn icon="terminal" label={`Terminal in ${s.name}`} onClick={() => call('shell.terminal', { cwd: s.dir }).catch((e) => toast(e.message, 'bad'))} />
               <IconBtn icon="link" label="Copy URL" onClick={() => { navigator.clipboard.writeText(`http://${s.domain}`); toast('URL copied', 'ok') }} />
               <IconBtn icon="trash" label="Remove site" onClick={() => setRemoving(s)} />
             </div>

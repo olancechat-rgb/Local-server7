@@ -20,6 +20,8 @@ const versions = require('./lib/versions')
 const apps = require('./lib/apps')
 const dbuis = require('./lib/dbuis')
 const phpmyadmin = require('./lib/phpmyadmin')
+const welcome = require('./lib/welcome')
+const updates = require('./lib/updates')
 const uninstall = require('./lib/uninstall')
 const certs = require('./lib/certs')
 const phplib = require('./lib/php')
@@ -69,23 +71,42 @@ function envPath () {
   return parts
 }
 
+/**
+ * Open a real console window for a folder (defaults to the web root).
+ *
+ * The window is `cmd.exe /k <init>` so it stays open, and the init file puts
+ * this stack on PATH first: php, mysql, composer, node and the project itself
+ * behave exactly as they do in the app. Sites pass their own folder, so every
+ * project gets its own terminal instead of one global shell.
+ */
 async function openTerminal (cwd) {
-  const dir = cwd || sitesLib.webRoot()
-  const pathList = [...envPath(), process.env.PATH || ''].join(';')
-  const cmdFile = path.join(paths.usr, 'terminal.cmd')
-  fs.mkdirSync(path.dirname(cmdFile), { recursive: true })
-  fs.writeFileSync(cmdFile, [
+  const dir = cwd && fs.existsSync(cwd) ? cwd : sitesLib.webRoot()
+  const pathList = [...envPath(), process.env.PATH || ''].filter(Boolean).join(';')
+  const initFile = path.join(paths.usr, 'terminal-init.cmd')
+  fs.mkdirSync(path.dirname(initFile), { recursive: true })
+  fs.writeFileSync(initFile, [
     '@echo off',
-    'title Local Server 7 - Terminal',
+    `title Local Server 7 - ${path.basename(dir) || 'www'}` ,
+    'chcp 65001 >nul',
     `set "PATH=${pathList}"`,
-    'set "LS7_ROOT=' + paths.root + '"',
+    `set "LS7_ROOT=${paths.root}"`,
+    `set "LS7_PROJECT=${dir}"`,
     `cd /d "${dir}"`,
-    'echo Local Server 7 environment ready. PHP, Node, Python, MySQL, Composer are on PATH.',
+    'echo Local Server 7 terminal',
+    `echo Folder: ${dir}`,
+    'echo PHP, MySQL, Composer, Node, Python and Git are on PATH.',
     'echo.',
-    'cmd /k',
   ].join('\r\n'), 'utf8')
+
   const { spawn } = require('child_process')
-  spawn('cmd.exe', ['/c', 'start', '"Local Server 7"', cmdFile], { detached: true, stdio: 'ignore', windowsHide: false })
+  const child = spawn('cmd.exe', ['/c', 'start', '', 'cmd.exe', '/k', initFile], {
+    cwd: dir,
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: false,
+  })
+  child.unref()
+  logger.info('terminal', `opened at ${dir}`)
   return { ok: true, cwd: dir }
 }
 
@@ -123,6 +144,8 @@ const handlers = {
     // A bundled or moved phpMyAdmin carries the port and temp path of the
     // machine it was written on; rewrite config.inc.php for this one.
     try { phpmyadmin.refresh() } catch (err) { logger.warn('phpmyadmin', 'refresh: ' + err.message) }
+    // www/index.html is what http://localhost shows; restore it when it is gone
+    try { welcome.ensure() } catch (err) { logger.warn('welcome', err.message) }
     const mf = await versions.manifest({ refresh: false })
     return {
       settings: settings.get(),
@@ -174,7 +197,22 @@ const handlers = {
 
   /* -------------------------------------------------------------- services */
   'services.list': async () => services.snapshot(),
-  'services.start': async ({ id }) => services.start(id),
+  'services.start': async ({ id }) => {
+    if (id === 'apache' || id === 'nginx') welcome.ensure()
+    return services.start(id)
+  },
+  'welcome.status': async () => welcome.status(),
+
+  /* ---------------------------------------------------------------- updates */
+  'updates.state': async () => updates.state(),
+  'updates.check': async ({ force } = {}) => updates.check({ force: !!force }),
+  'updates.skip': async ({ version }) => updates.skip(version),
+  'updates.download': async ({ asset } = {}) => updates.download({
+    asset,
+    onProgress: (p) => services.emit('progress', { app: 'update', ...p }),
+  }),
+  'updates.install': async ({ file } = {}) => updates.install({ file }),
+  'welcome.restore': async () => welcome.ensure({ force: true }),
   'services.stop': async ({ id }) => services.stop(id),
   'services.restart': async ({ id }) => services.restart(id),
   'services.reload': async ({ id }) => services.reload(id),

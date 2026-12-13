@@ -48,7 +48,9 @@ function createWindow () {
     frame: false,
     titleBarStyle: 'hidden',
     backgroundColor: settings.get('appearance.theme') === 'light' ? '#F4F5F7' : '#0A0D12',
-    icon: path.join(paths.resources, 'icons', 'app.png'),
+    icon: process.platform === 'win32'
+      ? path.join(paths.resources, 'icons', 'app.ico')
+      : path.join(paths.resources, 'icons', 'app.png'),
     webPreferences: {
       backgroundThrottling: false,
       preload: path.join(__dirname, 'preload.js'),
@@ -216,6 +218,9 @@ services.on('log', (entry) => { if (win && !win.isDestroyed()) win.webContents.s
 services.on('progress', (p) => { if (win && !win.isDestroyed()) win.webContents.send('ls7:progress', p) })
 
 /* ------------------------------------------------------------------ boot */
+
+// Keep the taskbar entry, jump list and notifications grouped under this id
+app.setAppUserModelId('com.olance.localserver7')
 
 if (!app.requestSingleInstanceLock()) {
   app.exit(0)

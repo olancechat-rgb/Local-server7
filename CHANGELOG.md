@@ -2,6 +2,29 @@
 
 All notable changes to Local Server 7. The version follows `package.json`.
 
+## 0.2.0 - 2026-12-13
+
+### Welcome page
+- `www/index.html` is the branded Local Server 7 page; `resources/welcome/web.html` is the copy that
+  ships with the app, `http://localhost` shows it instead of `Index of /`
+- Restored automatically by `services.start` (apache/nginx) and by `app.bootstrap` when the file is
+  missing, written by the installer with `onlyifdoesntexist` and kept on uninstall
+- `http://localhost/phpmyadmin` is an alias of the bundled phpMyAdmin, which the page links to
+
+### Terminal
+- `shell.terminal` opens a real `cmd.exe /k` console at the web root with the stack on PATH
+- Every site row has its own terminal button that opens inside that project folder
+
+### Updates from GitHub
+- `electron/lib/updates.js` reads the latest release, compares versions, downloads the setup and runs it
+- Startup prompt with release notes + progress; `Minimum version: x.y.z` (or a `mandatory` line) in the
+  release notes blocks older copies until they update
+- Preferences → Updates: check-now, check-on-start, allow-required-update
+
+### Branding
+- The packaged exe carries the red "7" icon, product name, company and version (rcedit in the build)
+- `app.setAppUserModelId()` keeps taskbar/jump-list entries grouped under Local Server 7
+- The installer version comes from package.json (`/DAppVersion`), never a hard-coded string
 ## 0.1.0 - 2026-12-13
 
 First complete build.

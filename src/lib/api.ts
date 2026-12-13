@@ -65,6 +65,7 @@ export interface Settings {
   php: { memoryLimit: string; uploadMaxFilesize: string; postMaxSize: string; maxExecutionTime: number }
   mysql: { rootPassword: string }
   apps: { liveTerminal: boolean }
+  updates: { repo: string; check: boolean; requireMandatory: boolean; lastCheck: number | null; latest: string | null; skipVersion: string | null }
   ui: { lastPage: string }
 }
 
@@ -218,6 +219,7 @@ async function mock<T> (method: string, _args?: unknown): Promise<T> {
       php: { memoryLimit: '512M', uploadMaxFilesize: '128M', postMaxSize: '128M', maxExecutionTime: 300 },
       mysql: { rootPassword: '' },
       apps: { liveTerminal: true },
+      updates: { repo: 'olancechat-rgb/Local-server7', check: true, requireMandatory: true, lastCheck: null, latest: null, skipVersion: null },
       ui: { lastPage: 'dashboard' },
     },
     services,

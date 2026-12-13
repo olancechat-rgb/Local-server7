@@ -5,6 +5,7 @@ import { Titlebar } from './components/Titlebar'
 import { Rail } from './components/Rail'
 import { StatusBar } from './components/StatusBar'
 import { Icon } from './components/Icons'
+import { UpdateGate } from './components/UpdatePanel'
 import Dashboard from './pages/Dashboard'
 import Sites from './pages/Sites'
 import Apps from './pages/Apps'
@@ -197,6 +198,7 @@ export default function App () {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden" style={{ background: 'var(--canvas)' }}>
+      <UpdateGate boot={boot} toast={toast} />
       <Titlebar about={boot.about} settings={boot.settings} live={liveCount(services, boot.settings)} page={page} onNavigate={navigate} toast={toast} />
 
       <div className="flex min-h-0 flex-1">

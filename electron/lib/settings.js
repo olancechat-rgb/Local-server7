@@ -62,6 +62,14 @@ const DEFAULTS = {
   apps: {
     liveTerminal: true,
   },
+  updates: {
+    repo: 'olancechat-rgb/Local-server7',
+    check: true,
+    requireMandatory: true,
+    lastCheck: null,
+    latest: null,
+    skipVersion: null,
+  },
   ui: {
     lastPage: 'dashboard',
   },

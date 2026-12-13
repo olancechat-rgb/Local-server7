@@ -43,6 +43,31 @@ const exeFrom = path.join(stage, 'electron.exe')
 const exeTo = path.join(stage, 'LocalServer7.exe')
 if (fs.existsSync(exeFrom)) fs.renameSync(exeFrom, exeTo)
 
+// Give the exe our own icon, product name and version, otherwise Windows shows
+// the stock Electron logo in the taskbar, Start menu and Alt-Tab.
+if (fs.existsSync(exeTo)) {
+  const rceditModule = await import('rcedit')
+  const rcedit = rceditModule.default || rceditModule.rcedit || rceditModule
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+  try {
+    await rcedit(exeTo, {
+      icon: path.join(root, 'resources', 'icons', 'app.ico'),
+      'version-string': {
+        CompanyName: 'Olance AI',
+        FileDescription: 'Local Server 7',
+        ProductName: 'Local Server 7',
+        LegalCopyright: 'MIT (c) Olance AI',
+        OriginalFilename: 'LocalServer7.exe',
+      },
+      'file-version': pkgJson.version,
+      'product-version': pkgJson.version,
+    })
+    log('exe branded: icon + version info')
+  } catch (err) {
+    log('warning: could not brand the exe (' + err.message + ')')
+  }
+}
+
 // Trim Chromium locales: the app UI is English, and 50 .pak files would add
 // ~10 MB to every download. English + Bengali are kept.
 const localesDir = path.join(stage, 'locales')
@@ -80,6 +105,9 @@ if (fs.existsSync(path.join(pmaSource, 'index.php'))) {
   fs.cpSync(pmaSource, path.join(stage, 'bin', 'apps', 'phpMyAdmin'), { recursive: true })
 }
 fs.writeFileSync(path.join(stage, 'www', '.gitkeep'), '')
+// the welcome page is what http://localhost shows on a fresh install
+const welcomePage = path.join(root, 'resources', 'welcome', 'web.html')
+if (fs.existsSync(welcomePage)) fs.copyFileSync(welcomePage, path.join(stage, 'www', 'index.html'))
 for (const doc of ['LICENSE', 'README.md', 'CONTRIBUTING.md']) {
   const from = path.join(root, doc)
   if (fs.existsSync(from)) fs.copyFileSync(from, path.join(stage, doc))

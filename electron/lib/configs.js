@@ -106,11 +106,11 @@ DocumentRoot ${q(webRoot)}
   Options +Indexes +FollowSymLinks -MultiViews
   AllowOverride All
   Require all granted
-  DirectoryIndex index.php index.html index.htm
+  DirectoryIndex index.html index.php index.htm
 </Directory>
 
 <IfModule dir_module>
-  DirectoryIndex index.php index.html index.htm
+  DirectoryIndex index.html index.php index.htm
 </IfModule>
 
 <Files ".ht*">
@@ -124,6 +124,15 @@ DocumentRoot ${q(webRoot)}
 <IfModule alias_module>
   ScriptAlias /cgi-bin/ ${q(toPosix(path.join(apache.dir, 'cgi-bin')) + '/')}
 </IfModule>
+
+# --- bundled phpMyAdmin -----------------------------------------------------
+Alias /phpmyadmin ${q(toPosix(path.join(paths.bin, 'apps', 'phpMyAdmin')) + '/')}
+<Directory ${q(toPosix(path.join(paths.bin, 'apps', 'phpMyAdmin')))}>
+  Options +FollowSymLinks -Indexes
+  AllowOverride All
+  Require all granted
+  DirectoryIndex index.php
+</Directory>
 
 # --- user sites -------------------------------------------------------------
 IncludeOptional ${q(path.join(paths.apacheSites, '*.conf'))}
@@ -146,7 +155,7 @@ function apacheDefault ({ ports, webRoot, ssl, certFile, keyFile }) {
     AllowOverride All
     Require all granted
   </Directory>
-  DirectoryIndex index.php index.html index.htm
+  DirectoryIndex index.html index.php index.htm
 </VirtualHost>`
   if (!ssl) return http + '\r\n'
   return http + `
@@ -160,7 +169,7 @@ function apacheDefault ({ ports, webRoot, ssl, certFile, keyFile }) {
     AllowOverride All
     Require all granted
   </Directory>
-  DirectoryIndex index.php index.html index.htm
+  DirectoryIndex index.html index.php index.htm
   SSLEngine on
   SSLCertificateFile "${toPosix(certFile)}"
   SSLCertificateKeyFile "${toPosix(keyFile)}"
@@ -226,7 +235,7 @@ http {
     listen ${bind}${ports.http};
     server_name localhost;
     root "${toPosix(webRoot)}";
-    index index.php index.html index.htm;
+    index index.html index.php index.htm;
     location / { try_files $uri $uri/ /index.php?$query_string; }
     include "${toPosix(path.join(paths.etc, 'nginx', 'php-location.conf'))}";
   }
@@ -237,7 +246,7 @@ ${ssl ? `
     ssl_certificate "${toPosix(paths.certFile)}";
     ssl_certificate_key "${toPosix(paths.keyFile)}";
     root "${toPosix(webRoot)}";
-    index index.php index.html index.htm;
+    index index.html index.php index.htm;
     location / { try_files $uri $uri/ /index.php?$query_string; }
     include "${toPosix(path.join(paths.etc, 'nginx', 'php-location.conf'))}";
   }
@@ -262,7 +271,7 @@ function nginxVhost (site, { ssl, ports, certFile, keyFile, lan }) {
   const bind = lan ? '' : '127.0.0.1:'
   const root = toPosix(site.docroot)
   const base = `  root "${root}";
-  index index.php index.html index.htm;
+  index index.html index.php index.htm;
   charset utf-8;
   ${site.framework === 'wordpress' ? 'location / { try_files $uri $uri/ /index.php?$query_string; }' : 'location / { try_files $uri $uri/ /index.php?$query_string; }'}
   include "${toPosix(path.join(paths.etc, 'nginx', 'php-location.conf'))}";

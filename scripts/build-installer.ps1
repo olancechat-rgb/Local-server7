@@ -35,14 +35,7 @@ Set-Location $root
 if (-not $Version) {
   $Version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 }
-$iss = Join-Path $root 'installer\LocalServer7.iss'
-$issText = Get-Content $iss -Raw
-$issVersion = ([regex]::Match($issText, '#define AppVersion\s+"([^"]+)"')).Groups[1].Value
-if ($issVersion -ne $Version) {
-  $issText = $issText -replace '#define AppVersion\s+"[^"]+"', "#define AppVersion     `"$Version`""
-  Set-Content $iss -Value $issText -Encoding UTF8 -NoNewline
-  Write-Host "iss AppVersion -> $Version"
-}
+# the version lives in package.json and is passed to ISCC as /DAppVersion
 
 # ---------------------------------------------------------------- iscc
 $iscc = @(
@@ -60,7 +53,8 @@ if (-not $SkipPackage) {
 }
 
 Write-Host '== installer' -ForegroundColor Cyan
-& $iscc $iss | Select-Object -Last 4
+$ver = (Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
+& $iscc "/DAppVersion=$ver" $iss | Select-Object -Last 4
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
 
 $setup = Join-Path $root "release\LocalServer7-Setup-$Version.exe"

@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Local Server 7 — Welcome to Your Local Development Environment</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    background-color: #dddddd;
+    color: #111827;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Top White Header */
+  header {
+    background-color: #ffffff;
+    border-bottom: 1px solid #c5c5c5;
+    padding: 14px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 15px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  }
+
+  .brand-area {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  /* Custom Red & Black Logo for Local Server 7 */
+  .logo-mark {
+    width: 46px;
+    height: 46px;
+    background: linear-gradient(135deg, #111827 52%, #dc2626 52%);
+    border: 2px solid #dc2626;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-size: 24px;
+    font-weight: 900;
+    box-shadow: 0 4px 10px rgba(220, 38, 38, 0.25);
+  }
+
+  .brand-info h1 {
+    font-size: 22px;
+    font-weight: 800;
+    color: #111827;
+    letter-spacing: -0.4px;
+    line-height: 1.1;
+  }
+
+  .brand-info h1 span {
+    color: #dc2626;
+  }
+
+  .brand-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 3px;
+    font-size: 12px;
+    color: #475569;
+    font-weight: 600;
+  }
+
+  .bd-badge {
+    background-color: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #6ee7b7;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .bd-dot {
+    width: 8px;
+    height: 8px;
+    background-color: #dc2626;
+    border: 1.5px solid #047857;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .btn {
+    text-decoration: none;
+    padding: 9px 16px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 700;
+    transition: 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    border: none;
+  }
+
+  .btn-outline {
+    background-color: #f8fafc;
+    color: #111827;
+    border: 1px solid #cbd5e1;
+  }
+
+  .btn-outline:hover {
+    background-color: #e2e8f0;
+  }
+
+  .btn-primary {
+    background-color: #dc2626;
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(220, 38, 38, 0.25);
+  }
+
+  .btn-primary:hover {
+    background-color: #b91c1c;
+  }
+
+  /* Main Container */
+  .container {
+    max-width: 1120px;
+    width: 100%;
+    margin: 28px auto;
+    padding: 0 20px;
+    flex: 1;
+  }
+
+  /* Hero Status Banner */
+  .hero-banner {
+    background: linear-gradient(135deg, #111827 0%, #1f2937 70%, #7f1d1d 100%);
+    color: #ffffff;
+    border-radius: 12px;
+    padding: 32px 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    margin-bottom: 24px;
+  }
+
+  .hero-text {
+    max-width: 650px;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(22, 163, 74, 0.2);
+    border: 1px solid #22c55e;
+    color: #86efac;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 12px;
+  }
+
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    background-color: #22c55e;
+    border-radius: 50%;
+  }
+
+  .hero-text h2 {
+    font-size: 28px;
+    font-weight: 800;
+    margin-bottom: 8px;
+    line-height: 1.2;
+  }
+
+  .hero-text p {
+    font-size: 14.5px;
+    color: #d1d5db;
+    line-height: 1.6;
+  }
+
+  .hero-specs {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 10px;
+    padding: 16px 20px;
+    min-width: 260px;
+  }
+
+  .spec-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 13px;
+  }
+
+  .spec-row:last-child {
+    border-bottom: none;
+  }
+
+  .spec-row span {
+    color: #9ca3af;
+  }
+
+  .spec-row strong {
+    color: #ffffff;
+  }
+
+  /* Quick Access Tools Grid */
+  .section-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: #1e293b;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 12px;
+  }
+
+  .tools-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+    margin-bottom: 26px;
+  }
+
+  .tool-card {
+    background-color: #ffffff;
+    border: 1px solid #c5c5c5;
+    border-radius: 10px;
+    padding: 20px;
+    text-decoration: none;
+    color: inherit;
+    transition: 0.2s;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  }
+
+  .tool-card:hover {
+    transform: translateY(-3px);
+    border-color: #dc2626;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.1);
+  }
+
+  .tool-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 18px;
+    color: #ffffff;
+    margin-bottom: 12px;
+  }
+
+  .tool-card h3 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 5px;
+  }
+
+  .tool-card p {
+    font-size: 13px;
+    color: #475569;
+    line-height: 1.45;
+  }
+
+  /* Two-Column Bottom Section: Workspace Guide + Premium Upgrade */
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 18px;
+  }
+
+  @media (max-width: 820px) {
+    .bottom-grid {
+      grid-template-columns: 1fr;
+    }
+    header {
+      padding: 14px 20px;
+    }
+  }
+
+  .info-box {
+    background-color: #ffffff;
+    border: 1px solid #c5c5c5;
+    border-radius: 10px;
+    padding: 22px;
+  }
+
+  .info-box h3 {
+    font-size: 17px;
+    font-weight: 800;
+    color: #111827;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .step-list {
+    list-style: none;
+    margin-top: 12px;
+  }
+
+  .step-list li {
+    padding: 8px 0;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 13.5px;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .step-list li:last-child {
+    border-bottom: none;
+  }
+
+  .step-num {
+    background: #111827;
+    color: #ffffff;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  code {
+    background: #f1f5f9;
+    color: #dc2626;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  /* Premium Edition Card */
+  .pro-box {
+    background: #ffffff;
+    border: 2px solid #dc2626;
+    border-radius: 10px;
+    padding: 22px;
+    position: relative;
+  }
+
+  .pro-tag {
+    position: absolute;
+    top: -11px;
+    right: 18px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 10px;
+    border-radius: 12px;
+    text-transform: uppercase;
+  }
+
+  .pro-box h3 {
+    font-size: 18px;
+    font-weight: 800;
+    color: #111827;
+    margin-bottom: 6px;
+  }
+
+  .pro-box p {
+    font-size: 13px;
+    color: #475569;
+    margin-bottom: 14px;
+    line-height: 1.5;
+  }
+
+  .pro-features {
+    list-style: none;
+    margin-bottom: 16px;
+  }
+
+  .pro-features li {
+    font-size: 13px;
+    color: #1e293b;
+    padding: 4px 0;
+    font-weight: 600;
+  }
+
+  .pro-features li::before {
+    content: "✓ ";
+    color: #16a34a;
+    font-weight: 900;
+  }
+
+  /* Footer */
+  footer {
+    background-color: #ffffff;
+    border-top: 1px solid #c5c5c5;
+    padding: 16px 40px;
+    margin-top: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 13px;
+    color: #475569;
+  }
+
+  footer a {
+    color: #dc2626;
+    text-decoration: none;
+    font-weight: 700;
+  }
+
+  footer a:hover {
+    text-decoration: underline;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Top Brand Header -->
+  <header>
+    <div class="brand-area">
+      <!-- If you want to use your own PNG/SVG logo file, replace this div with <img src="logo.png" alt="Local Server 7" style="height:46px;"> -->
+      <div class="logo-mark">7</div>
+      <div class="brand-info">
+        <h1>Local Server <span>7</span></h1>
+        <div class="brand-meta">
+          <span>Engineered by <strong>Olance AI</strong></span>
+          <span>•</span>
+          <span class="bd-badge"><span class="bd-dot"></span> Proudly Made in Bangladesh</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <a href="https://www.localserver7.com" target="_blank" class="btn btn-outline">Official Website &amp; Support</a>
+      <a href="https://www.localserver7.com" target="_blank" class="btn btn-primary">★ Upgrade to Pro</a>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <div class="container">
+
+    <!-- Hero Status Banner -->
+    <div class="hero-banner">
+      <div class="hero-text">
+        <div class="status-pill">
+          <span class="pulse-dot"></span> SERVER ACTIVE &amp; RUNNING AT PEAK PERFORMANCE
+        </div>
+        <h2>Your High-Speed Local Development Environment is Ready!</h2>
+        <p>
+          Welcome to <strong>Local Server 7</strong> — a next-generation, ultra-fast local web server built for modern developers by <strong>Olance AI</strong>. Zero configuration headaches, instant virtual hosts, 1-click CMS deployment, and enterprise-grade stability.
+        </p>
+      </div>
+
+      <div class="hero-specs">
+        <div class="spec-row"><span>Environment:</span> <strong>Local Server 7.0</strong></div>
+        <div class="spec-row"><span>Host Address:</span> <strong>127.0.0.1 / localhost</strong></div>
+        <div class="spec-row"><span>Auto Virtual Host:</span> <strong>*.test (SSL Ready)</strong></div>
+        <div class="spec-row"><span>Developer:</span> <strong>Olance AI (BD)</strong></div>
+      </div>
+    </div>
+
+    <!-- Quick Developer Tools -->
+    <div class="section-title">Quick Developer Tools &amp; Services</div>
+    <div class="tools-grid">
+      <a href="/phpmyadmin" class="tool-card">
+        <div>
+          <div class="tool-icon" style="background-color:#2563eb;">DB</div>
+          <h3>phpMyAdmin / Database</h3>
+          <p>Manage MySQL &amp; MariaDB databases, run SQL queries, and import/export tables effortlessly.</p>
+        </div>
+      </a>
+
+      <a href="http://localhost:8025" target="_blank" class="tool-card">
+        <div>
+          <div class="tool-icon" style="background-color:#d97706;">✉</div>
+          <h3>Mailpit Local Inbox</h3>
+          <p>Capture and inspect all outgoing SMTP emails sent from your local PHP or Laravel apps.</p>
+        </div>
+      </a>
+
+      <a href="https://www.localserver7.com" target="_blank" class="tool-card">
+        <div>
+          <div class="tool-icon" style="background-color:#111827;">?</div>
+          <h3>Documentation &amp; Help</h3>
+          <p>Need setup guides, PHP extension tips, or technical support? Visit the official Olance AI portal.</p>
+        </div>
+      </a>
+
+      <a href="https://www.localserver7.com" target="_blank" class="tool-card">
+        <div>
+          <div class="tool-icon" style="background-color:#16a34a;">☁</div>
+          <h3>Deploy to Live Hosting</h3>
+          <p>Ready to launch your project? Get high-speed SSD hosting &amp; domain registration from Olance AI.</p>
+        </div>
+      </a>
+    </div>
+
+    <!-- Bottom Grid: Getting Started + Premium Version -->
+    <div class="bottom-grid">
+      <div class="info-box">
+        <h3>⚡ How to Start Building Projects</h3>
+        <p style="font-size:13.5px; color:#475569;">
+          Your root web directory is active. Follow these quick steps to launch any website or web application:
+        </p>
+        <ul class="step-list">
+          <li>
+            <span class="step-num">1</span>
+            <span>Create a new folder inside your <code>www</code> directory (e.g., <code>www.</code>).</span>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <span>Access it immediately via browser at <code>http://sumu.test</code> or <code>http://localhost</code>.</span>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <span>Use <strong>Quick App Installer</strong> from the Local Server 7 panel for 1-click WordPress or Laravel.</span>
+          </li>
+          <li>
+            <span class="step-num">4</span>
+            <span>Switch PHP versions (7.4 to 8.4) anytime without losing your project configurations.</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="pro-box">
+        <span class="pro-tag">Pro License</span>
+        <h3>Unlock Local Server 7 Premium</h3>
+        <p>
+          Take your development workflow to the enterprise level with advanced automation tools crafted by Olance AI.
+        </p>
+        <ul class="pro-features">
+          <li>1-Click Public Live Tunnel (Share localhost with clients)</li>
+          <li>Automated Hourly MySQL Snapshot Backups</li>
+          <li>Per-Project Multi-PHP Version Isolation</li>
+          <li>Priority 24/7 Technical Support from Olance AI</li>
+        </ul>
+        <a href="https://www.localserver7.com" target="_blank" class="btn btn-primary" style="width:100%; justify-content:center;">
+          Get Premium License →
+        </a>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Footer -->
+  <footer>
+    <div>
+      <strong>Local Server 7</strong> — Developed with pride in <strong>Bangladesh</strong> by <a href="https://www.olance.com.bd" target="_blank">Olance AI</a>.
+    </div>
+    <div>
+      Need Help? <a href="https://www.localserver7.com" target="_blank">Support Center</a> • <a href="https://www.localserver7.com" target="_blank">www.localserver7.com</a>
+    </div>
+  </footer>
+
+</body>
+</html>

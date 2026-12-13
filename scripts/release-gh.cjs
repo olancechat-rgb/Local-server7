@@ -1,10 +1,29 @@
+/**
+ * Publish a GitHub release from the files in release/.
+ *
+ *   $env:GH_TOKEN = '<pat>'
+ *   node scripts/release-gh.cjs            # version from package.json
+ *   node scripts/release-gh.cjs 0.2.0      # explicit version
+ *
+ * Uploads release/LocalServer7-Setup-<version>.exe and
+ * release/LocalServer7-portable.zip to tag v<version>, with the notes from
+ * docs/release-notes-<version>.md (the SHA-256 line is filled in here).
+ */
 const fs = require('fs')
 const path = require('path')
 const https = require('https')
+const crypto = require('crypto')
 
 const token = process.env.GH_TOKEN
+if (!token) { console.error('GH_TOKEN is not set'); process.exit(1) }
+
 const repo = 'olancechat-rgb/Local-server7'
-const tag = 'v0.1.0'
+const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+const version = process.argv[2] || pkg.version
+const tag = `v${version}`
+const setup = `release/LocalServer7-Setup-${version}.exe`
+const assets = [setup, 'release/LocalServer7-portable.zip'].filter((f) => fs.existsSync(f))
+if (!assets.length) { console.error('nothing to upload in release/'); process.exit(1) }
 
 function api (method, p, body) {
   return new Promise((resolve, reject) => {
@@ -61,21 +80,37 @@ function upload (uploadUrl, file) {
 }
 
 ;(async () => {
-  // remove the old release and its tag so the new commit is the release target
-  try {
-    const list = await api('GET', `/repos/${repo}/releases`)
-    for (const r of list) if (r.tag_name === tag) await api('DELETE', `/repos/${repo}/releases/${r.id}`)
-    await api('DELETE', `/repos/${repo}/git/refs/tags/${tag}`).catch(() => {})
-  } catch (err) { console.log('cleanup:', err.message) }
+  let notes = ''
+  const notesFile = `docs/release-notes-${version}.md`
+  if (fs.existsSync(notesFile)) notes = fs.readFileSync(notesFile, 'utf8')
+  if (fs.existsSync(setup)) {
+    const sha = crypto.createHash('sha256').update(fs.readFileSync(setup)).digest('hex')
+    notes = notes.replace(/__SHA__/g, sha)
+    console.log('setup sha256', sha)
+  }
 
-  const notes = fs.readFileSync('docs/release-notes-0.1.0.md', 'utf8')
-  const rel = await api('POST', `/repos/${repo}/releases`, {
-    tag_name: tag, target_commitish: 'main', name: 'Local Server 7 0.1.0', body: notes, draft: false, prerelease: false,
-  })
-  console.log('release', rel.tag_name, rel.html_url)
+  const releases = await api('GET', `/repos/${repo}/releases`)
+  const existing = releases.find((r) => r.tag_name === tag)
+  let release
+  if (existing) {
+    release = await api('PATCH', `/repos/${repo}/releases/${existing.id}`, { body: notes })
+    console.log('release updated', release.html_url)
+  } else {
+    release = await api('POST', `/repos/${repo}/releases`, {
+      tag_name: tag, target_commitish: 'main', name: `Local Server 7 ${version}`,
+      body: notes, draft: false, prerelease: false,
+    })
+    console.log('release created', release.html_url)
+  }
 
-  for (const file of ['release/LocalServer7-Setup-0.1.0.exe', 'release/LocalServer7-portable.zip']) {
-    const asset = await upload(rel.upload_url, file)
-    console.log('asset', asset.name, asset.size, (asset.size / 1048576).toFixed(1) + ' MB')
+  for (const file of assets) {
+    const name = path.basename(file)
+    const have = (release.assets || []).find((a) => a.name === name)
+    if (have) {
+      await api('DELETE', `/repos/${repo}/releases/assets/${have.id}`)
+      release = await api('GET', `/repos/${repo}/releases/${release.id}`)
+    }
+    const asset = await upload(release.upload_url, file)
+    console.log('asset', asset.name, (asset.size / 1048576).toFixed(1) + ' MB')
   }
 })().catch((err) => { console.error('FAILED', err.message); process.exit(1) })

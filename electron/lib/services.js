@@ -145,6 +145,11 @@ class Services extends EventEmitter {
 
   async start (id) {
     if (this.busy.has(id)) return { ok: false, id, error: 'busy' }
+    // a web server without www/index.html greets people with "Index of /";
+    // put the bundled welcome page back before it can be served
+    if (id === 'apache' || id === 'nginx') {
+      try { require('./welcome').ensure() } catch { /* never block the server on this */ }
+    }
     if (this.state.get(id)?.status === 'running') return { ok: true, id, already: true }
     this.busy.add(id)
     try {
