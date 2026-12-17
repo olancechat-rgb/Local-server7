@@ -142,13 +142,19 @@ const handlers = {
         }
       }
     }
+    // phpMyAdmin (and every PHP session) lives in usr/tmp/sessions; a moved,
+    // half-deleted or upgraded install can lack the folder, which turns every
+    // /__db/ page into "Error during session start".
+    try { fs.mkdirSync(path.join(paths.usr, 'tmp', 'sessions'), { recursive: true }) } catch {}
     // A bundled or moved phpMyAdmin carries the port and temp path of the
     // machine it was written on; rewrite config.inc.php for this one.
     try { phpmyadmin.refresh() } catch (err) { logger.warn('phpmyadmin', 'refresh: ' + err.message) }
     // www/index.html is what http://localhost shows; restore it when it is gone
     try { welcome.ensure() } catch (err) { logger.warn('welcome', err.message) }
     const mf = await versions.manifest({ refresh: false })
+    const catalogOk = apps.catalogOk()
     return {
+      catalogOk,
       settings: settings.get(),
       services: services.snapshot(),
       runtimes: scan,

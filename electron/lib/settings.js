@@ -23,7 +23,7 @@ const DEFAULTS = {
   web: {
     server: 'apache',
     tld: 'test',
-    autoSsl: false,
+    autoSsl: true,
     autoVirtualHosts: true,
     openBrowserOnStart: false,
     // loopback by default - a dev stack on :80 must not answer the internet
@@ -79,6 +79,16 @@ const DEFAULTS = {
 }
 
 const settings = new Store(paths.configFile, DEFAULTS)
+
+/* ---------------------------------------------------------------- migrations */
+// 0.3.1: *.test HTTPS became the default; installs configured while the old
+// false default was in effect never opted out on purpose.
+try {
+  if (settings.get('migrations.sslDefaultOn') !== true) {
+    settings.set('web.autoSsl', true)
+    settings.set('migrations.sslDefaultOn', true)
+  }
+} catch { /* read-only media: defaults still apply */ }
 
 module.exports = settings
 module.exports.DEFAULTS = DEFAULTS

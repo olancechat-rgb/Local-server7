@@ -18,12 +18,27 @@ const { openTerminal } = require('./terminal')
 const toolkit = require('./toolkit')
 const services = require('./services')
 
+const CATALOG_MISSING = 'The app catalog is missing, so quick installs are disabled. ' +
+  'Your installation is incomplete - run the Local Server 7 setup again ' +
+  '(your websites, databases and settings are kept).'
+
+function catalogOk () {
+  try { return fs.existsSync(paths.appsManifest) } catch { return false }
+}
+
 function manifest () {
-  return net.readJson(paths.appsManifest, { schema: 1, apps: [] })
+  if (!catalogOk()) throw new Error(CATALOG_MISSING)
+  const m = net.readJson(paths.appsManifest, { schema: 1, apps: [] })
+  if (!m || !Array.isArray(m.apps) || !m.apps.length) throw new Error(CATALOG_MISSING)
+  return m
 }
 
 function list () {
-  const m = manifest()
+  let m
+  try { m = manifest() } catch (err) {
+    logger.error('apps', err.message)
+    return { apps: [], schema: 1, catalogMissing: true }
+  }
   const apps = (m.apps || []).map((a) => ({
     id: a.id,
     name: a.name,
@@ -321,4 +336,4 @@ async function create ({ appId, name, php, ssl, onProgress }) {
   return { ok: true, site, url: target, dir, credentials, database: dbName }
 }
 
-module.exports = { list, create, manifest }
+module.exports = { list, create, manifest, catalogOk }

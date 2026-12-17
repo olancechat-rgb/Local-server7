@@ -85,6 +85,14 @@ for (const entry of ['api.js', 'main.js', 'preload.js', 'lib']) {
 }
 cp(path.join(root, 'dist'), path.join(appDir, 'dist'))
 cp(path.join(root, 'resources'), path.join(appDir, 'resources'))
+// the engine has exactly one external runtime dependency (selfsigned -> node-forge);
+// without it the packaged app silently skips *.test certificate generation and
+// every vhost lands as plain HTTP
+for (const dep of ['selfsigned', 'node-forge']) {
+  const src = path.join(root, 'node_modules', dep)
+  if (fs.existsSync(src)) cp(src, path.join(appDir, 'node_modules', dep))
+  else log('WARNING: node_modules/' + dep + ' missing - SSL certs will not generate')
+}
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 delete pkg.devDependencies
 delete pkg.scripts

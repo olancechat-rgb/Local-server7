@@ -2,6 +2,22 @@
 
 All notable changes to Local Server 7. The version follows `package.json`.
 
+## 0.3.1 - 2026-12-17
+
+### Fixed
+- Installer closes the app and its child services (only processes running from the
+  install dir - Laragon etc. untouched) before install, upgrade and uninstall, so a
+  half-deleted install ("Unknown app: wordpress") can no longer happen
+- App detects a missing app catalog and shows a reinstall banner instead of failing
+  quick installs with "Unknown app"
+- `usr/tmp/sessions` is created at every startup (phpMyAdmin "Error during session start")
+- Apache "reload" is now a real stop + start: `httpd -k restart` never reached our
+  detached console process, so freshly created sites answered with the welcome page or
+  a 404; site creation now also polls a marker until the vhost actually serves
+- selfsigned + node-forge are bundled into the packaged app, so *.test HTTPS works
+  in installed copies (was silently skipped: "selfsigned module missing")
+- *.test HTTPS is the default for new and upgraded installs (one-time migration)
+
 ## 0.3.0 - 2026-12-17
 
 ### Dev Kit

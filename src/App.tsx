@@ -198,7 +198,12 @@ export default function App () {
   const meta = PAGES.find((p) => p.id === page)!
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden" style={{ background: 'var(--canvas)' }}>
+        <div className="flex h-screen flex-col overflow-hidden" style={{ background: 'var(--canvas)' }}>
+      {boot && boot.catalogOk === false && (
+        <div className="px-6 py-2 text-[12px] font-medium" style={{ background: 'var(--bad)', color: '#fff' }}>
+          Installation incomplete — quick installs are disabled. Run the Local Server 7 setup again; your sites and databases are kept.
+        </div>
+      )}
       <UpdateGate boot={boot} toast={toast} />
       <Titlebar about={boot.about} settings={boot.settings} live={liveCount(services, boot.settings)} page={page} onNavigate={navigate} toast={toast} />
 

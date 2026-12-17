@@ -4,6 +4,9 @@
  * per-site PHP version and HTTPS switch.
  */
 const fs = require('fs')
+const http = require('http')
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const path = require('path')
 const { paths, toPosix } = require('./paths')
 const { Store } = require('./store')
@@ -121,6 +124,41 @@ function save (site) {
   return site
 }
 
+/**
+ * Apache restart is asynchronous: the command returns while old workers still
+ * serve the OLD vhost table, so a URL opened right after "site created" can show
+ * the welcome page or a 404. Drop a throwaway marker into the docroot and poll
+ * it through the new vhost - create() only returns once the site really answers.
+ */
+async function waitLive (site) {
+  const docroot = site.docroot || site.dir
+  if (!docroot || !fs.existsSync(docroot)) return false
+  const marker = '.ls7-live-' + Date.now().toString(36) + '.txt'
+  const file = path.join(docroot, marker)
+  try { fs.writeFileSync(file, 'ok') } catch { return false }
+  const port = Number(settings.get('ports.http', 80))
+  const domain = site.domain
+  const deadline = Date.now() + 8000
+  try {
+    while (Date.now() < deadline) {
+      const served = await new Promise((resolve) => {
+        const req = http.get({ host: '127.0.0.1', port, path: '/' + marker, headers: { Host: domain }, timeout: 1200 }, (res) => {
+          let b = ''
+          res.on('data', (d) => { b += d })
+          res.on('end', () => resolve(b))
+        })
+        req.on('timeout', () => { req.destroy(); resolve('') })
+        req.on('error', () => resolve(''))
+      })
+      if (served === 'ok') return true
+      await sleep(180)
+    }
+  } finally {
+    try { fs.unlinkSync(file) } catch {}
+  }
+  return false
+}
+
 async function create ({ name, framework, php, ssl }) {
   const clean = normalize(name)
   if (!clean) throw new Error('Project name is required')
@@ -129,7 +167,9 @@ async function create ({ name, framework, php, ssl }) {
   const hint = framework ? (FRAMEWORK_HINTS.find((h) => h.name === framework) || detectFramework(dir)) : detectFramework(dir)
   const site = siteObject({ name: clean, dir, framework: hint.name, docroot: hint.docroot, php: php || null, ssl })
   save(site)
-  await sync()
+  await apply()
+  const live = await waitLive(site)
+  if (!live) logger.warn('sites', `vhost ${site.domain} did not answer in 8s`)
   return site
 }
 
@@ -141,6 +181,7 @@ function remove (name, deleteFiles = false) {
   }
   delete data[name]
   store.set('sites', data)
+  try { services.reload(settings.get('web.server', 'apache')).catch(() => {}) } catch {}
   if (deleteFiles && site?.dir) {
     try { fs.rmSync(site.dir, { recursive: true, force: true }) } catch (err) { logger.warn('sites', `could not delete ${site.dir}: ${err.message}`) }
   }

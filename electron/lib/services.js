@@ -366,10 +366,12 @@ class Services extends EventEmitter {
 
   async reload (id) {
     if (id === 'apache') {
-      const rt = this.runtime().sel.apache
-      if (!rt) return { ok: false, error: 'Apache not found' }
-      const res = await run(path.join(rt.dir, 'bin', 'httpd.exe'), ['-f', path.join(paths.apache, 'httpd.conf'), '-k', 'restart'], { cwd: rt.dir })
-      return { ok: res.code === 0, output: (res.stdout + res.stderr).trim() }
+      // `httpd -k restart` only reaches Apache when it runs as a Windows
+      // service. Ours is a detached console process, so the control command
+      // exits with "No installed service named Apache2.4" and the running
+      // workers keep serving the OLD vhost table forever - a site created
+      // seconds ago shows the welcome page or a 404. Do a real stop + start.
+      return this.restart('apache')
     }
     if (id === 'nginx') {
       const rt = this.runtime().sel.nginx

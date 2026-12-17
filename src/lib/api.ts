@@ -86,6 +86,7 @@ export interface Runtimes {
 }
 
 export interface Bootstrap {
+  catalogOk?: boolean
   settings: Settings
   services: ServiceInfo[]
   runtimes: Runtimes

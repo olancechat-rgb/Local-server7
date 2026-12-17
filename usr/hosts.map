@@ -13,6 +13,8 @@
     "lvtest.test",
     "www.lvtest.test",
     "citest.test",
-    "www.citest.test"
+    "www.citest.test",
+    "livetest.test",
+    "www.livetest.test"
   ]
 }

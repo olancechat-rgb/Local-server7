@@ -217,8 +217,42 @@ begin
   end;
 end;
 
+{ ---- kill everything running from the install dir before touching files ---- }
+{ An upgrade or uninstall while the app or its apache, mysql, mailpit children }
+{ are running leaves a half-deleted install: locked files survive, the rest is }
+{ deleted, and the app keeps running from RAM with a broken disk behind it.    }
+{ Only processes whose exe lives under the install dir are killed - Laragon   }
+{ and other stacks are never touched. }
+procedure KillAppTree();
+var
+  rc: Integer;
+  attempt: Integer;
+  stillRunning: Boolean;
+  root: String;
+begin
+  root := ExpandConstant('{app}');
+  for attempt := 1 to 4 do
+  begin
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -ExecutionPolicy Bypass -Command "Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(''' + root + ''', ''OrdinalIgnoreCase'') } | Stop-Process -Force"',
+      '', SW_HIDE, ewWaitUntilTerminated, rc);
+    Sleep(700);
+    stillRunning := False;
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -ExecutionPolicy Bypass -Command "if (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith(''' + root + ''', ''OrdinalIgnoreCase'') }) { exit 1 } else { exit 0 }"',
+      '', SW_HIDE, ewWaitUntilTerminated, rc);
+    stillRunning := (rc = 1);
+    if not stillRunning then break;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssInstall then
+  begin
+    KillAppTree();
+    Log('killed processes running from the install dir');
+  end;
   if (CurStep = ssInstall) and WipeData then
   begin
     DelTree(ExpandConstant('{app}\www'), True, True, True);
@@ -227,12 +261,14 @@ begin
   end;
 end;
 
+
 { ------------------------------------------------ uninstall ---------------- }
 var
   KeepData: Boolean;
 
 function InitializeUninstall(): Boolean;
 begin
+  KillAppTree();
   { a silent uninstall must never wait for a dialog: keep the user's work }
   if UninstallSilent then
     KeepData := True
@@ -244,6 +280,11 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    KillAppTree();
+    Log('uninstall: killed processes running from the install dir');
+  end;
   if (CurUninstallStep = usPostUninstall) and (not KeepData) then
   begin
     DelTree(ExpandConstant('{app}\www'), True, True, True);
