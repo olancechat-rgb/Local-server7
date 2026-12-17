@@ -224,10 +224,14 @@ function batchQuote (value) {
 
 /**
  * Install the downloaded setup silently into the same folder, then start the
- * app again. A tiny detached batch does the work so the app can quit first;
- * the installer itself also closes anything left running from its folder.
+ * app again. A tiny detached PowerShell helper does the work so the app can
+ * quit first. It cannot simply use `start /wait`: Inno's setup loader hands
+ * over to a second setup process and exits at once, so waiting on the loader
+ * returns while files are still being written (and the restarted app is then
+ * killed by the installer's own cleanup). The helper instead polls until the
+ * exe on disk reports the target version, then starts it.
  */
-function install ({ file } = {}) {
+function install ({ file, version } = {}) {
   if (!file || !fs.existsSync(file)) throw new Error('The update file is missing')
   if (!/\.exe$/i.test(file)) throw new Error('This release does not ship a Windows installer (.exe)')
   if (/[\\/]node_modules[\\/]electron[\\/]/i.test(process.execPath)) {
@@ -243,23 +247,39 @@ function install ({ file } = {}) {
   const exe = process.execPath
   const scope = installScope()
   const flag = scope === 'all' ? '/ALLUSERS' : '/CURRENTUSER'
-  const helper = path.join(paths.usr, 'tmp', `apply-update-${Date.now()}.cmd`)
+  const target = String(version || (memory.result && memory.result.latest) || '').replace(/^v/i, '')
+  const helper = path.join(paths.usr, 'tmp', `apply-update-${Date.now()}.ps1`)
   fs.mkdirSync(path.dirname(helper), { recursive: true })
+  const ps = (v) => "'" + String(v).replace(/'/g, "''") + "'"
   const script = [
-    '@echo off',
-    'ping 127.0.0.1 -n 3 >nul',
-    `start "" /wait ${batchQuote(file)} /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=${root}" ${flag}`,
-    `start "" ${batchQuote(exe)}`
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    'Start-Sleep -Seconds 2',
+    `$setup = ${ps(file)}`,
+    `$exe = ${ps(exe)}`,
+    `$root = ${ps(root)}`,
+    `$target = ${ps(target)}`,
+    `$flag = ${ps(flag)}`,
+    `$arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=' + $root + '" ' + $flag`,
+    'Start-Process -FilePath $setup -ArgumentList $arguments',
+    '$deadline = (Get-Date).AddMinutes(12)',
+    'while ((Get-Date) -lt $deadline) {',
+    '  Start-Sleep -Milliseconds 700',
+    '  $v = ""',
+    '  try { $v = (Get-Item -LiteralPath $exe -ErrorAction Stop).VersionInfo.ProductVersion } catch { }',
+    '  if ($target -and $v -eq $target) { break }',
+    '}',
+    'Start-Sleep -Seconds 1',
+    'Start-Process -FilePath $exe'
   ].join('\r\n') + '\r\n'
-  fs.writeFileSync(helper, script, 'utf8')
+  fs.writeFileSync(helper, '\uFEFF' + script, 'utf8')
 
   logger.info('updates', `installing ${path.basename(file)} silently (${scope === 'all' ? 'all users' : 'current user'}, ${root})`)
-  const child = spawn('cmd.exe', ['/c', helper], { detached: true, stdio: 'ignore', windowsHide: true })
+  const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', helper], { detached: true, stdio: 'ignore', windowsHide: true })
   child.unref()
   setTimeout(() => {
     try { require('electron').app.quit() } catch { process.exit(0) }
   }, 600)
-  return { ok: true, file, scope, root }
+  return { ok: true, file, scope, root, target }
 }
 
 module.exports = { check, state, download, install, skip, compare, current, REPO, sha256FromNotes, pickAsset, installScope }

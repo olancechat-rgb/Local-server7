@@ -55,7 +55,7 @@ export function UpdatePrompt ({ info, onClose, onDone, toast }: {
       setPercent(0)
       const res = await call<{ file: string }>('updates.download', { asset: info.asset })
       setPhase('install')
-      await call('updates.install', { file: res.file })
+      await call('updates.install', { file: res.file, version: info.latest })
       onDone()
     } catch (err: any) {
       setPhase('idle')

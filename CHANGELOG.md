@@ -2,6 +2,15 @@
 
 All notable changes to Local Server 7. The version follows `package.json`.
 
+## 0.3.4 - 2026-12-18
+
+### Fixed
+- Self-update relaunch: `start /wait` on the Inno setup loader returns before files are
+  written (the loader hands over to a second process and exits), so the restarted app was
+  killed by the installer cleanup and never came back. The helper is now a detached
+  PowerShell script that waits until the exe on disk reports the target version, then starts it
+- updates.install takes the target version from the prompt
+
 ## 0.3.3 - 2026-12-18
 
 ### Added

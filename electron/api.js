@@ -224,7 +224,7 @@ const handlers = {
     asset,
     onProgress: (p) => services.emit('progress', { app: 'update', ...p }),
   }),
-  'updates.install': async ({ file } = {}) => updates.install({ file }),
+  'updates.install': async ({ file, version } = {}) => updates.install({ file, version }),
   'welcome.restore': async () => welcome.ensure({ force: true }),
   'services.stop': async ({ id }) => services.stop(id),
   'services.restart': async ({ id }) => services.restart(id),
