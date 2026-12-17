@@ -24,4 +24,5 @@ etc/nginx/sites-enabled/*.conf
 etc/my.ini
 usr/php/*/php.ini
 etc/ssl/*
-!etc/ssl/.gitkeepusr/composer/
+!etc/ssl/.gitkeep
+usr/composer/
