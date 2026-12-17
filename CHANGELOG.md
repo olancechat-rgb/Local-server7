@@ -2,6 +2,22 @@
 
 All notable changes to Local Server 7. The version follows `package.json`.
 
+## 0.3.3 - 2026-12-18
+
+### Added
+- One-click self-update: title-bar "Update vX.Y.Z" pill, update prompt at startup and every
+  6 hours, SHA-256 verification of the downloaded setup against the release notes digest,
+  silent install into the same folder (per-user / all-users detected from the registry) and
+  automatic relaunch
+- Install terminal: VT mode enabled + composer `--ansi`, output piped through a cmd wrapper
+  (stderr merged before PowerShell) so Composer status lines no longer render as red
+  NativeCommandError blocks; log written as clean UTF-8
+- scripts/release-gh.cjs validates version format and requires a release-notes file
+- docs/ROADMAP.md: enterprise feature plan and licence architecture
+
+### Fixed
+- Install progress tail no longer contains NUL bytes from Tee-Object (UTF-8 StreamWriter)
+
 ## 0.3.1 - 2026-12-17
 
 ### Fixed
