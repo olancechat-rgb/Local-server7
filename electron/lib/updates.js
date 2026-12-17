@@ -3,18 +3,23 @@
  * Updates from GitHub Releases.
  *
  * The app reads the latest release of its own repository, compares the tag with
- * its own version and, when something newer exists, tells the user. The owner of
- * the repository can mark a release as mandatory by putting a line like
+ * its own version and, when something newer exists, tells the user. Clicking
+ * "Update" downloads the setup, verifies its SHA-256 against the digest written
+ * in the release notes, installs it silently into the same folder and starts the
+ * app again - one click, no wizard.
  *
- *     Minimum version: 0.2.0
+ * The owner of the repository can mark a release as mandatory by putting a line
+ * like
+ *
+ *     Minimum version: 0.3.0
  *
  * in the release notes (or the word `mandatory` on its own line). Then every
- * older copy has to update before it can be used again — that is the only way
- * an install can be forced forward, and it stays completely under the owner's
- * control because it lives in the release itself.
+ * older copy has to update before it can be used again.
  */
 const fs = require('fs')
 const path = require('path')
+const crypto = require('crypto')
+const { execFileSync, spawn } = require('child_process')
 const { paths } = require('./paths')
 const settings = require('./settings')
 const net = require('./net')
@@ -23,6 +28,7 @@ const logger = require('./logger')
 const REPO = settings.get('updates.repo', 'olancechat-rgb/Local-server7')
 const API = `https://api.github.com/repos/${REPO}/releases/latest`
 const CACHE_MS = 30 * 60 * 1000
+const UNINSTALL_KEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{7F1C9A62-4C3E-4B19-9F0C-4A17B2D5E8C3}_is1'
 
 let memory = { at: 0, result: null }
 
@@ -52,9 +58,17 @@ function isMandatory (body) {
   return /^\s*(?:\[?mandatory\]?|required update)\s*$/im.test(String(body || ''))
 }
 
+/** SHA-256 written by scripts/release-gh.cjs into the release notes. */
+function sha256FromNotes (body) {
+  const m = String(body || '').match(/sha-?\s*256[^\r\n]{0,80}?([a-f0-9]{64})/i)
+  return m ? m[1].toLowerCase() : null
+}
+
 function pickAsset (assets, version) {
   const list = assets || []
-  const setup = list.find((a) => /setup.*\.exe$/i.test(a.name)) ||
+  const wanted = `setup-${version}.exe`.toLowerCase()
+  const setup = list.find((a) => a.name.toLowerCase().endsWith(wanted)) ||
+    list.find((a) => /setup.*\.exe$/i.test(a.name)) ||
     list.find((a) => /\.exe$/i.test(a.name)) ||
     list.find((a) => /portable.*\.zip$/i.test(a.name))
   if (!setup) return null
@@ -78,6 +92,7 @@ function shape (release) {
     notes: String(release.body || ''),
     page: release.html_url,
     publishedAt: release.published_at,
+    sha256: sha256FromNotes(release.body),
     asset: pickAsset(release.assets, latest),
   }
 }
@@ -135,35 +150,116 @@ function skip (version) {
 function cacheFile (name) {
   const dir = path.join(paths.cache, 'updates')
   fs.mkdirSync(dir, { recursive: true })
-  return path.join(dir, name)
+  return path.join(dir, path.basename(String(name || 'update.exe')))
+}
+
+function sha256File (file) {
+  const hash = crypto.createHash('sha256')
+  const fd = fs.openSync(file, 'r')
+  try {
+    const buf = Buffer.alloc(1024 * 1024)
+    let n
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) hash.update(buf.subarray(0, n))
+  } finally { fs.closeSync(fd) }
+  return hash.digest('hex')
+}
+
+/** Expected digest: the asset's own digest field, else the notes line. */
+function expectedSha (asset) {
+  const fromNotes = sha256FromNotes(memory.result && memory.result.notes)
+  const fromAsset = asset && typeof asset.digest === 'string' ? asset.digest.replace(/^sha256:/i, '').toLowerCase() : null
+  return fromNotes || (fromAsset && /^[a-f0-9]{64}$/.test(fromAsset) ? fromAsset : null)
 }
 
 /** Download the release asset; onProgress gets { percent, received, total }. */
 async function download ({ asset, onProgress } = {}) {
   if (!asset || !asset.url) throw new Error('No download for this release')
   const file = cacheFile(asset.name)
+  const want = expectedSha(asset)
+  const verify = (f) => {
+    if (!want) return null
+    const got = sha256File(f)
+    if (got !== want) return got
+    return null
+  }
+
   if (fs.existsSync(file) && asset.size && fs.statSync(file).size === asset.size) {
-    return { ok: true, file, cached: true }
+    const mismatch = verify(file)
+    if (!mismatch) return { ok: true, file, cached: true, verified: !!want }
+    logger.warn('updates', 'cached installer failed the digest check - downloading again')
+    try { fs.rmSync(file, { force: true }) } catch { /* replaced below */ }
   }
   logger.info('updates', `downloading ${asset.name}`)
-  await net.download(asset.url, file, (p) => { try { onProgress && onProgress(p) } catch {} })
-  return { ok: true, file }
+  const part = file + '.part'
+  await net.download(asset.url, part, (p) => { try { onProgress && onProgress(p) } catch {} })
+  const mismatch = verify(part)
+  if (mismatch) {
+    try { fs.rmSync(part, { force: true }) } catch { /* ignore */ }
+    throw new Error('The downloaded update failed its integrity check (SHA-256 mismatch). Please try again.')
+  }
+  try { fs.rmSync(file, { force: true }) } catch { /* new file */ }
+  fs.renameSync(part, file)
+  return { ok: true, file, verified: !!want }
 }
-/** Run the downloaded setup. The app quits so Windows can replace its files. */
+
+/** Where is this copy installed, and is it a per-user or all-users install? */
+function installScope () {
+  const probe = (root) => {
+    try {
+      const out = execFileSync('reg', ['query', `${root}\\${UNINSTALL_KEY}`, '/v', 'InstallLocation'], {
+        encoding: 'utf8', windowsHide: true, timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'],
+      })
+      const m = out.match(/InstallLocation\s+REG_\w+\s+(.+)/i)
+      return m ? m[1].trim() : null
+    } catch { return null }
+  }
+  if (probe('HKCU')) return 'current'
+  if (probe('HKLM') || probe('HKLM\\SOFTWARE\\WOW6432Node')) return 'all'
+  return 'current'
+}
+
+function batchQuote (value) {
+  return '"' + String(value).replace(/"/g, '') + '"'
+}
+
+/**
+ * Install the downloaded setup silently into the same folder, then start the
+ * app again. A tiny detached batch does the work so the app can quit first;
+ * the installer itself also closes anything left running from its folder.
+ */
 function install ({ file } = {}) {
   if (!file || !fs.existsSync(file)) throw new Error('The update file is missing')
-  const { spawn } = require('child_process')
-  logger.info('updates', 'starting the installer: ' + file)
-  const child = spawn('cmd.exe', ['/c', 'start', '', file], {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: false,
-  })
+  if (!/\.exe$/i.test(file)) throw new Error('This release does not ship a Windows installer (.exe)')
+  if (/[\\/]node_modules[\\/]electron[\\/]/i.test(process.execPath)) {
+    throw new Error('Updates can only be installed from the installed Local Server 7 app')
+  }
+  const want = expectedSha(null)
+  if (want) {
+    const got = sha256File(file)
+    if (got !== want) throw new Error('The downloaded update failed its integrity check (SHA-256 mismatch).')
+  }
+
+  const root = paths.root
+  const exe = process.execPath
+  const scope = installScope()
+  const flag = scope === 'all' ? '/ALLUSERS' : '/CURRENTUSER'
+  const helper = path.join(paths.usr, 'tmp', `apply-update-${Date.now()}.cmd`)
+  fs.mkdirSync(path.dirname(helper), { recursive: true })
+  const script = [
+    '@echo off',
+    'ping 127.0.0.1 -n 3 >nul',
+    `start "" /wait ${batchQuote(file)} /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=${root}" ${flag}`,
+    `start "" ${batchQuote(exe)}`
+  ].join('\r\n') + '\r\n'
+  fs.writeFileSync(helper, script, 'utf8')
+
+  logger.info('updates', `installing ${path.basename(file)} silently (${scope === 'all' ? 'all users' : 'current user'}, ${root})`)
+  const child = spawn('cmd.exe', ['/c', helper], { detached: true, stdio: 'ignore', windowsHide: true })
   child.unref()
   setTimeout(() => {
     try { require('electron').app.quit() } catch { process.exit(0) }
-  }, 700)
-  return { ok: true, file }
+  }, 600)
+  return { ok: true, file, scope, root }
 }
 
-module.exports = { check, state, download, install, skip, compare, current, REPO }
+module.exports = { check, state, download, install, skip, compare, current, REPO, sha256FromNotes, pickAsset, installScope }

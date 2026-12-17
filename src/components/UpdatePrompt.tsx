@@ -95,7 +95,7 @@ export function UpdatePrompt ({ info, onClose, onDone, toast }: {
         {phase !== 'idle' && (
           <div className="mt-3">
             <div className="mb-1 flex items-center justify-between text-[10.5px]">
-              <span className="muted">{phase === 'download' ? 'Downloading the installer…' : 'Starting the installer…'}</span>
+              <span className="muted">{phase === 'download' ? 'Downloading the update…' : 'Installing — the app closes and comes back by itself…'}</span>
               <span className="tnum faint">{percent}%</span>
             </div>
             <Progress value={percent} />

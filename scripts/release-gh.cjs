@@ -20,6 +20,8 @@ if (!token) { console.error('GH_TOKEN is not set'); process.exit(1) }
 const repo = 'olancechat-rgb/Local-server7'
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 const version = process.argv[2] || pkg.version
+if (!/^\d+\.\d+\.\d+$/.test(version)) { console.error('version must look like 1.2.3, got: ' + version); process.exit(1) }
+if (!process.argv[2] && version !== pkg.version) { console.error('package.json is ' + pkg.version + ' but version is ' + version); process.exit(1) }
 const tag = `v${version}`
 const setup = `release/LocalServer7-Setup-${version}.exe`
 const assets = [setup, 'release/LocalServer7-portable.zip'].filter((f) => fs.existsSync(f))
@@ -82,7 +84,9 @@ function upload (uploadUrl, file) {
 ;(async () => {
   let notes = ''
   const notesFile = `docs/release-notes-${version}.md`
-  if (fs.existsSync(notesFile)) notes = fs.readFileSync(notesFile, 'utf8')
+  if (!fs.existsSync(notesFile)) { console.error('missing release notes: ' + notesFile); process.exit(1) }
+  notes = fs.readFileSync(notesFile, 'utf8')
+  if (!notes.includes(`__SHA__`) && !/sha-?256/i.test(notes)) console.warn('warning: release notes have no SHA-256 placeholder')
   if (fs.existsSync(setup)) {
     const sha = crypto.createHash('sha256').update(fs.readFileSync(setup)).digest('hex')
     notes = notes.replace(/__SHA__/g, sha)

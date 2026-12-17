@@ -6,6 +6,7 @@ import { Rail } from './components/Rail'
 import { StatusBar } from './components/StatusBar'
 import { Icon } from './components/Icons'
 import { UpdateGate } from './components/UpdatePanel'
+import type { UpdateInfo } from './components/UpdatePrompt'
 import Dashboard from './pages/Dashboard'
 import Sites from './pages/Sites'
 import Apps from './pages/Apps'
@@ -31,6 +32,7 @@ export default function App () {
   const [toasts, setToasts] = React.useState<Toast[]>([])
   const [busy, setBusy] = React.useState<string | null>(null)
   const [fatal, setFatal] = React.useState<string | null>(null)
+  const [updateInfo, setUpdateInfo] = React.useState<UpdateInfo | null>(null)
   const [logFocus, setLogFocus] = React.useState<string | null>(null)
 
   const toast = React.useCallback((text: string, kind: Toast['kind'] = 'info') => {
@@ -204,8 +206,9 @@ export default function App () {
           Installation incomplete — quick installs are disabled. Run the Local Server 7 setup again; your sites and databases are kept.
         </div>
       )}
-      <UpdateGate boot={boot} toast={toast} />
-      <Titlebar about={boot.about} settings={boot.settings} live={liveCount(services, boot.settings)} page={page} onNavigate={navigate} toast={toast} />
+      <UpdateGate boot={boot} toast={toast} onAvailable={setUpdateInfo} />
+      <Titlebar about={boot.about} settings={boot.settings} live={liveCount(services, boot.settings)} page={page} onNavigate={navigate} toast={toast}
+        update={updateInfo} onShowUpdate={() => window.dispatchEvent(new Event('ls7:show-update'))} />
 
       <div className="flex min-h-0 flex-1">
         <Rail

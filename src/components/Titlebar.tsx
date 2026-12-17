@@ -2,6 +2,7 @@ import React from 'react'
 import { api, call, type Bootstrap, type Settings } from '../lib/api'
 import { Icon, Logo } from './Icons'
 import type { Page } from '../lib/pages'
+import type { UpdateInfo } from './UpdatePrompt'
 
 const MENUS: { label: string; page?: Page; action?: string }[] = [
   { label: 'File', action: 'file' },
@@ -12,7 +13,7 @@ const MENUS: { label: string; page?: Page; action?: string }[] = [
   { label: 'Settings', page: 'settings' },
 ]
 
-export function Titlebar ({ about, settings, paths, live, page, onNavigate, toast }: {
+export function Titlebar ({ about, settings, paths, live, page, onNavigate, toast, update, onShowUpdate }: {
   about?: Bootstrap['about']
   settings?: Settings
   paths?: Bootstrap['paths']
@@ -20,6 +21,8 @@ export function Titlebar ({ about, settings, paths, live, page, onNavigate, toas
   page: Page
   onNavigate: (p: Page) => void
   toast: (t: string, k?: 'ok' | 'bad' | 'info') => void
+  update?: UpdateInfo | null
+  onShowUpdate?: () => void
 }) {
   const [open, setOpen] = React.useState(false)
   const win = (method: string) => { api.call(method).catch(() => {}) }
@@ -99,6 +102,17 @@ export function Titlebar ({ about, settings, paths, live, page, onNavigate, toas
         </div>
 
         <div className="no-drag ml-auto flex items-center gap-2">
+          {update && update.updateAvailable && (
+            <button
+              className="pill"
+              onClick={onShowUpdate}
+              title="A newer version is ready — click to install it"
+              style={{ border: '1px solid var(--accent)', color: 'var(--accent-2)', background: 'var(--accent-soft)', cursor: 'pointer', fontWeight: 600 }}
+            >
+              <Icon name="download" size={12} />
+              Update v{update.latest}
+            </button>
+          )}
           <div className="pill hidden md:inline-flex">
             <span className={`dot ${live && live.total > 0 && live.running === live.total ? 'dot-ok' : live && live.running ? 'dot-warn' : ''}`} style={{ width: 6, height: 6 }} />
             {live && live.total > 0

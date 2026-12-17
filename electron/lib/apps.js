@@ -270,7 +270,7 @@ async function create ({ appId, name, php, ssl, onProgress }) {
       await openTerminal({
         title: `Installing ${entry.name} - ${clean}`,
         cwd: sites.webRoot(),
-        args: [...php.args, phar, 'create-project', entry.package, clean, '--prefer-dist', '--no-interaction', '--no-scripts'],
+        args: [...php.args, phar, 'create-project', entry.package, clean, '--prefer-dist', '--no-interaction', '--no-scripts', '--ansi'],
         env: composerEnv,
         onProgress: notify,
       })

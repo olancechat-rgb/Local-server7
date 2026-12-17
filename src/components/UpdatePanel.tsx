@@ -12,7 +12,11 @@ import { UpdatePrompt, type UpdateInfo } from '../components/UpdatePrompt'
  * blocks the app until it is installed. Being offline is not an error — the app
  * simply carries on and tries again later.
  */
-export function UpdateGate ({ boot, toast }: { boot: Bootstrap; toast: (t: string, k?: 'ok' | 'bad' | 'info') => void }) {
+export function UpdateGate ({ boot, toast, onAvailable }: {
+  boot: Bootstrap
+  toast: (t: string, k?: 'ok' | 'bad' | 'info') => void
+  onAvailable?: (info: UpdateInfo | null) => void
+}) {
   const [info, setInfo] = React.useState<UpdateInfo | null>(null)
   const [dismissed, setDismissed] = React.useState(false)
 
@@ -23,17 +27,21 @@ export function UpdateGate ({ boot, toast }: { boot: Bootstrap; toast: (t: strin
         const res = await call<UpdateInfo>('updates.check', { force: false })
         if (!alive || !res) return
         const skipped = (boot.settings as any).updates?.skipVersion
+        if (res.updateAvailable) onAvailable?.(res)
         if (res.updateAvailable && (res.mandatory || skipped !== res.latest)) setInfo(res)
       } catch { /* offline: nothing to say */ }
     }
     const timer = setTimeout(run, 800)
     const again = setInterval(run, 6 * 60 * 60 * 1000)
     return () => { alive = false; clearTimeout(timer); clearInterval(again) }
-  }, [boot.settings])
+  }, [boot.settings, onAvailable])
 
-  React.useEffect(() => subscribe('progress', (p: any) => {
-    if (p && p.app === 'update') void 0
-  }), [])
+  // the title-bar pill asks the prompt to come back after it was dismissed
+  React.useEffect(() => {
+    const show = () => setDismissed(false)
+    window.addEventListener('ls7:show-update', show)
+    return () => window.removeEventListener('ls7:show-update', show)
+  }, [])
 
   if (!info || dismissed) return null
   if (!info.updateAvailable) return null
