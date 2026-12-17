@@ -59,6 +59,9 @@ const DEFAULTS = {
   mysql: {
     rootPassword: '',
   },
+  toolkit: {
+    autoInstall: true,
+  },
   apps: {
     liveTerminal: true,
   },

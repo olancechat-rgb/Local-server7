@@ -22,6 +22,7 @@ const dbuis = require('./lib/dbuis')
 const phpmyadmin = require('./lib/phpmyadmin')
 const welcome = require('./lib/welcome')
 const updates = require('./lib/updates')
+const toolkit = require('./lib/toolkit')
 const uninstall = require('./lib/uninstall')
 const certs = require('./lib/certs')
 const phplib = require('./lib/php')
@@ -204,6 +205,12 @@ const handlers = {
   'welcome.status': async () => welcome.status(),
 
   /* ---------------------------------------------------------------- updates */
+  /* ---------------------------------------------------------------- toolkit */
+  'tools.list': async () => toolkit.list(),
+  'tools.install': async ({ id } = {}) => toolkit.install(id, {
+    onProgress: (p) => services.emit('progress', { app: 'toolkit', tool: id, ...p }),
+  }),
+  'tools.state': async ({ id }) => toolkit.detail(id),
   'updates.state': async () => updates.state(),
   'updates.check': async ({ force } = {}) => updates.check({ force: !!force }),
   'updates.skip': async ({ version }) => updates.skip(version),
@@ -364,7 +371,10 @@ const handlers = {
 
   /* ------------------------------------------------------------------ apps */
   'apps.list': async () => apps.list(),
-  'apps.create': async (payload) => apps.create(payload),
+  'apps.create': async (payload) => apps.create({
+    ...payload,
+    onProgress: (pr) => services.emit('progress', { app: 'app', ...pr }),
+  }),
 
   /* -------------------------------------------------------------- settings */
   'settings.get': async () => settings.get(),
@@ -455,9 +465,18 @@ const handlers = {
   'shell.databaseUi': async () => {
     const ui = dbuis.ensure()
     const server = String(settings.get('web.server', 'apache')) === 'nginx' ? 'nginx' : 'apache'
-    const webUp = services.state.get(server)?.status === 'running'
+    let webUp = services.state.get(server)?.status === 'running'
+    if (ui && !webUp) {
+      // starting the stack is part of "open the database ui" - the button should
+      // work, not send people to another page first
+      try { await services.start(server) } catch { /* reported below */ }
+      for (let i = 0; i < 30 && !webUp; i++) {
+        await new Promise((r) => setTimeout(r, 500))
+        webUp = services.state.get(server)?.status === 'running'
+      }
+    }
     if (!ui) return { ok: false, mode: 'internal', reason: 'No phpMyAdmin installed on this PC' }
-    if (!webUp) return { ok: false, mode: 'internal', reason: `${server} is stopped`, ui: ui.label }
+    if (!webUp) return { ok: false, mode: 'internal', reason: `${server} did not start`, ui: ui.label }
     const port = Number(settings.get('ports.http', 80))
     const url = `http://localhost${port === 80 ? '' : ':' + port}${dbuis.urlPath()}`
     await openExternal(url).catch(() => {})

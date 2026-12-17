@@ -2,6 +2,31 @@
 
 All notable changes to Local Server 7. The version follows `package.json`.
 
+## 0.3.0 - 2026-12-17
+
+### Dev Kit
+- New sidebar page: Composer, WP-CLI, Node.js 22.14.0 and Git (MinGit) install from their
+  official sources into `bin\` once, survive a reinstall, and are auto-downloaded on demand
+  the first time a quick install needs them (`toolkit.ensure`)
+
+### Automatic app installs
+- WordPress: database + `wp-config.php` + salts + WP-CLI `core install` with a generated
+  admin/admin password; credentials are returned to the UI
+- Laravel: composer `create-project` + `.env` + `APP_KEY` + `storage:link` + `migrate --force`
+- CodeIgniter 4: `codeigniter4/appstarter` + `.env` wired to the local MySQL (`writeCiEnv`)
+- Sites & Domains "New site" routes wordpress/laravel/symfony/codeigniter/nextjs through
+  `apps.create` with a progress bar ("Please wait — installing…")
+- Shared completion popup (URL, folder, database, WordPress credentials, copy buttons)
+  used by Quick Apps, Dashboard quick install and New site
+
+### Fixed
+- Databases tile starts the web server (up to 15 s) before opening phpMyAdmin
+- Composer/artisan/WP-CLI now run with the managed php.ini (`-c`), so a vendor ini can no
+  longer break installs with "zip extension missing" or an ionCube double-load
+- The managed ini is deduplicated on every write (extensions and zend loaders), and stray
+  CR-only line endings from vendor inis are normalized — no more "already loaded" warnings
+- Progress events stream to the renderer during `apps.create`
+
 ## 0.2.0 - 2026-12-13
 
 ### Welcome page

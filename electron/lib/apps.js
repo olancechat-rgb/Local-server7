@@ -15,6 +15,7 @@ const discovery = require('./discovery')
 const logger = require('./logger')
 const { run } = require('./process')
 const { openTerminal } = require('./terminal')
+const toolkit = require('./toolkit')
 const services = require('./services')
 
 function manifest () {
@@ -37,10 +38,18 @@ function list () {
   return { apps, schema: m.schema || 1 }
 }
 
-function phpExe () {
+/**
+ * PHP for the command line, always with the managed ini. A vendor php.ini
+ * (Laragon, XAMPP) is not ours to edit and regularly misses the zip extension
+ * or double-loads ionCube, which is exactly what used to break composer.
+ */
+function phpCli () {
   const scan = discovery.scan(['php'])
   const rt = discovery.pick(scan.php, settings.get('runtimes.php'))
-  return rt ? rt.exe : null
+  if (!rt) return null
+  let ini = null
+  try { ini = require('./php').ensureIni(rt) } catch { /* vendor ini then */ }
+  return { exe: rt.exe, ini, args: ini ? [rt.exe, '-c', ini] : [rt.exe] }
 }
 
 function composerPhar () {
@@ -54,10 +63,85 @@ function composerPhar () {
 }
 
 function gitExe () {
-  const candidates = ['C:\\laragon\\bin\\git\\bin\\git.exe', 'C:\\Program Files\\Git\\cmd\\git.exe']
+  const candidates = [
+    path.join(paths.bin, 'git', 'MinGit', 'cmd', 'git.exe'),
+    'C:\\laragon\\bin\\git\\bin\\git.exe',
+    'C:\\Program Files\\Git\\cmd\\git.exe',
+  ]
   for (const c of candidates) if (fs.existsSync(c)) return c
   const { execSync } = require('child_process')
   try { return execSync('where git', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split(/\r?\n/)[0].trim() } catch { return null }
+}
+
+/** A login the completion popup can show: short, typeable, no ambiguous characters. */
+function makePassword (length = 12) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
+  const bytes = crypto.randomBytes(length)
+  return [...bytes].map((b) => chars[b % chars.length]).join('')
+}
+
+/** CodeIgniter 4 .env, wired to this MySQL the same way Laravel is. */
+function writeCiEnv (dir, { db, port }) {
+  const envPath = path.join(dir, '.env')
+  let text = ''
+  try { text = fs.readFileSync(path.join(dir, 'env'), 'utf8') } catch { /* no sample */ }
+  if (!text) text = 'CI_ENVIRONMENT = production\n'
+  const set = (key, value) => {
+    const re = new RegExp(`^#${key}\\s*=.*$|^${key}\\s*=.*$`, 'm')
+    const line = `${key} = ${value}`
+    if (re.test(text)) text = text.replace(re, line)
+    else text = text.trimEnd() + `\n${line}\n`
+  }
+  set('CI_ENVIRONMENT', 'development')
+  set('app.baseURL', `http://${path.basename(dir)}.${settings.get('web.tld', 'test')}/`)
+  set('database.default.hostname', `127.0.0.1:${port}`)
+  set('database.default.database', db)
+  set('database.default.username', 'root')
+  set('database.default.password', settings.get('mysql.rootPassword', ''))
+  set('database.default.DBDriver', 'MySQLi')
+  fs.writeFileSync(envPath, text, 'utf8')
+  return true
+}
+
+/**
+ * Finish a fresh WordPress with WP-CLI: tables, admin user, site title.
+ * Returns the credentials for the completion popup.
+ */
+async function wordpressSetup ({ dir, url, dbName, title, notify }) {
+  const php = phpCli()
+  if (!php) { logger.warn('apps', 'wordpress setup skipped: no php'); return null }
+  notify({ phase: 'setup', message: 'Preparing WP-CLI (installed once, remembered forever)', percent: 95 })
+  let phar
+  try {
+    phar = await toolkit.ensure('wpcli', { label: 'WordPress', onProgress: (pr) => notify({ phase: 'setup', percent: 95, message: pr.message || 'Preparing WP-CLI' }) })
+  } catch (err) {
+    logger.warn('apps', 'WP-CLI unavailable: ' + err.message)
+    return null
+  }
+
+  const user = 'admin'
+  const password = makePassword(12)
+  const email = `admin@${path.basename(dir)}.test`
+  const env = { ...process.env }
+  try {
+    notify({ phase: 'setup', message: 'Creating tables and the admin account', percent: 97 })
+    const res = await run(php.args[0], [...php.args.slice(1), phar, 'core', 'install',
+      `--path=${dir}`,
+      `--url=${url}`,
+      `--title=${title}`,
+      `--admin_user=${user}`,
+      `--admin_password=${password}`,
+      `--admin_email=${email}`,
+      '--skip-email',
+      '--skip-plugins',
+    ], { timeout: 300000, env })
+    if (res.code !== 0) throw new Error((res.stderr || res.stdout || '').slice(0, 300))
+    logger.info('apps', `wordpress ready at ${url}`)
+    return { user, password, email }
+  } catch (err) {
+    logger.warn('apps', 'wp core install failed: ' + err.message)
+    return null
+  }
 }
 
 function salts () {
@@ -143,6 +227,8 @@ async function create ({ appId, name, php, ssl, onProgress }) {
     try { fs.rmSync(tmp, { recursive: true, force: true }) } catch {}
     try { fs.rmSync(archive, { force: true }) } catch {}
   } else if (entry.kind === 'git') {
+    notify({ phase: 'prepare', message: 'Checking Git (installed once, remembered forever)', percent: 8 })
+    await toolkit.ensure('git', { label: entry.name, onProgress: (pr) => notify({ phase: 'prepare', percent: 8 + Math.round((pr.percent || 0) * 0.12), message: pr.message || 'Preparing Git' }) }).catch(() => null)
     const git = gitExe()
     if (!git) throw new Error('Git is required for this template but was not found')
     notify({ phase: 'download', message: 'Cloning repository', percent: 20 })
@@ -159,21 +245,22 @@ async function create ({ appId, name, php, ssl, onProgress }) {
       if (res.code !== 0) throw new Error('git clone failed: ' + (res.stderr || '').slice(0, 400))
     }
   } else if (entry.kind === 'composer') {
-    const phpBin = phpExe()
-    const phar = composerPhar()
-    if (!phpBin || !phar) throw new Error('Composer or PHP is missing — install them from Versions first')
-    const composerEnv = { COMPOSER_HOME: path.join(paths.usr, 'composer') }
+    const php = phpCli()
+    if (!php) throw new Error('No PHP runtime is selected - pick one on the PHP & Runtimes page first')
+    notify({ phase: 'prepare', message: 'Checking Composer (installed once, remembered forever)', percent: 8 })
+    const phar = await toolkit.ensure('composer', { label: entry.name, onProgress: (pr) => notify({ phase: 'prepare', percent: 8 + Math.round((pr.percent || 0) * 0.12), message: pr.message || 'Preparing Composer' }) })
+    const composerEnv = { COMPOSER_HOME: path.join(paths.usr, 'composer'), COMPOSER_ALLOW_SUPERUSER: '1', COMPOSER_NO_INTERACTION: '1' }
     notify({ phase: 'download', message: `composer create-project ${entry.package}`, percent: 20 })
     if (settings.get('apps.liveTerminal', true)) {
       await openTerminal({
         title: `Installing ${entry.name} - ${clean}`,
         cwd: sites.webRoot(),
-        args: [phpBin, phar, 'create-project', entry.package, clean, '--prefer-dist', '--no-interaction', '--no-scripts'],
+        args: [...php.args, phar, 'create-project', entry.package, clean, '--prefer-dist', '--no-interaction', '--no-scripts'],
         env: composerEnv,
         onProgress: notify,
       })
     } else {
-      const res = await run(phpBin, [phar, 'create-project', entry.package, dir, '--prefer-dist', '--no-interaction', '--no-scripts'], {
+      const res = await run(php.args[0], [...php.args.slice(1), phar, 'create-project', entry.package, dir, '--prefer-dist', '--no-interaction', '--no-scripts'], {
         timeout: 1800000, env: composerEnv,
       })
       if (res.code !== 0) throw new Error('composer failed: ' + ((res.stderr || res.stdout) || '').slice(-600))
@@ -195,11 +282,15 @@ async function create ({ appId, name, php, ssl, onProgress }) {
     writeWpConfig(dir, { db: dbName, user: 'root', password: settings.get('mysql.rootPassword', ''), host: '127.0.0.1', port: mysqlPort })
   } else if (entry.postCreate === 'laravel') {
     writeLaravelEnv(dir, { db: dbName, port: mysqlPort })
-    const phpBin = phpExe()
-    if (phpBin) {
-      await run(phpBin, [path.join(dir, 'artisan'), 'key:generate', '--force'], { cwd: dir, timeout: 120000 })
-      await run(phpBin, [path.join(dir, 'artisan'), 'storage:link'], { cwd: dir, timeout: 120000 })
+    const php = phpCli()
+    if (php) {
+      await run(php.args[0], [...php.args.slice(1), path.join(dir, 'artisan'), 'key:generate', '--force'], { cwd: dir, timeout: 120000 })
+      await run(php.args[0], [...php.args.slice(1), path.join(dir, 'artisan'), 'storage:link'], { cwd: dir, timeout: 120000 })
+      const mig = await run(php.args[0], [...php.args.slice(1), path.join(dir, 'artisan'), 'migrate', '--force'], { cwd: dir, timeout: 300000 })
+      if (mig.code !== 0) logger.warn('apps', 'migrate skipped: ' + ((mig.stderr || mig.stdout) || '').slice(0, 300))
     }
+  } else if (entry.postCreate === 'env-copy' && entry.framework === 'codeigniter') {
+    writeCiEnv(dir, { db: dbName, port: mysqlPort })
   } else if (entry.postCreate === 'env-copy') {
     const example = path.join(dir, '.env.example')
     if (fs.existsSync(example)) fs.copyFileSync(example, path.join(dir, '.env'))
@@ -213,9 +304,21 @@ async function create ({ appId, name, php, ssl, onProgress }) {
     ssl: !!ssl,
   })
   const target = sites.url(site, !!ssl)
+
+  let credentials = null
+  if (entry.postCreate === 'wordpress') {
+    credentials = await wordpressSetup({
+      dir,
+      url: target,
+      dbName,
+      title: clean,
+      notify,
+    })
+  }
+
   notify({ phase: 'done', message: 'Ready', percent: 100, url: target, dir })
   logger.info('apps', `created ${entry.id} → ${dir}`)
-  return { ok: true, site, url: target, dir }
+  return { ok: true, site, url: target, dir, credentials, database: dbName }
 }
 
 module.exports = { list, create, manifest }

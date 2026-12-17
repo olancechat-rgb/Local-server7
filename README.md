@@ -80,6 +80,7 @@ usr/state.json          pids of services this app started (crash recovery)
 | PHP | Multiple builds discovered or installed, managed `php.ini` per version, extension checkboxes, memory/upload/execution limits, switching restarts only what is needed |
 | Sites & domains | `www/<name>` → `name.test` vhost, framework detection (Laravel/Symfony/CI4/WordPress/static), per-site PHP version, HTTPS vhost, hosts entries |
 | Databases | **phpMyAdmin 5.2 ships with the app** in `bin/apps/phpMyAdmin` — the app writes `config.inc.php` for this machine (port, root user, temp dir), creates its own configuration storage (bookmarks, relations, designer, query history) and serves it at `http://localhost/__db/`. A zip you already have can be installed offline, and a Laragon/XAMPP copy is used when there is no managed one. Plus a database list with size, table grid, SQL runner with a result grid, new/drop database, dump-all backups and restore |
+| Dev Kit | Composer, WP-CLI, Node.js and Git (MinGit) install from their official sources into `bin\` once — kept across reinstalls and auto-downloaded the first time a quick install needs them |
 | Quick Apps | WordPress (salts + wp-config), Laravel (`.env`, `APP_KEY`, `storage:link`), Symfony, CodeIgniter 4, Next.js, or any ZIP/Git template in `apps.json` |
 | Tools | Port Doctor (owner, “this app” vs “conflict”, free port), hosts editor, PATH manager, log viewer with follow, certificate regeneration, terminal with the stack on `PATH` |
 | Signing | `scripts/build-installer.ps1` builds and signs in one step; `scripts/sign.ps1` works with a PFX, a store thumbprint or a self-signed test certificate |
@@ -172,6 +173,7 @@ the SHA-256 into `docs/release-notes-<version>.md` and uploads the setup and the
 
 | | |
 |---|---|
+| ![Dev Kit](docs/screens/devkit.png) **Dev Kit** — Composer, WP-CLI, Node, Git, one click each | ![Databases](docs/screens/databases.png) **Databases** — names, tables, SQL runner, phpMyAdmin |
 | ![Dashboard](docs/screens/dashboard.png) **Dashboard** — master switch, live services, quick installers | ![Databases](docs/screens/databases.png) **Databases** — names, tables, SQL runner, phpMyAdmin |
 | ![Sites](docs/screens/sites.png) **Sites & domains** — `.test` vhosts, PHP per site, HTTPS | ![PHP](docs/screens/versions.png) **PHP & runtimes** — builds, extensions, php.ini |
 | ![Tools](docs/screens/tools.png) **Tools & ports** — Port Doctor, hosts, PATH | ![Settings](docs/screens/settings.png) **Preferences** — servers, ports, startup, folders |

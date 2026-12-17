@@ -2,6 +2,7 @@ import React from 'react'
 import { call, duration, liveCount, type Bootstrap, type RuntimeInfo, type ServiceInfo, type Site, type Stats } from '../lib/api'
 import { Card, Chip, Modal, Toggle } from '../components/ui'
 import { Icon } from '../components/Icons'
+import { InstallResultModal, type InstallResult } from '../components/InstallResult'
 import type { Page } from '../lib/pages'
 
 type Props = {
@@ -327,6 +328,7 @@ function QuickInstall ({ appId, boot, onClose, onDone, toast }: {
   const [php, setPhp] = React.useState('')
   const [ssl, setSsl] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
+  const [result, setResult] = React.useState<InstallResult | null>(null)
 
   React.useEffect(() => {
     if (!appId) return
@@ -336,6 +338,8 @@ function QuickInstall ({ appId, boot, onClose, onDone, toast }: {
   }, [appId, boot.settings.runtimes.php])
 
   if (!appId || !meta) return null
+  if (result) return <InstallResultModal result={result} onClose={() => { setResult(null); onClose() }} />
+
 
   const submit = async () => {
     const clean = name.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '')
@@ -345,11 +349,28 @@ function QuickInstall ({ appId, boot, onClose, onDone, toast }: {
       const res = await call<any>('apps.create', { appId, name: clean, php: php || undefined, ssl })
       if (res && res.ok === false) throw new Error(res.error || 'Install failed')
       onDone(clean)
+      setResult({
+        name: meta.name,
+        url: res.url,
+        dir: res.dir,
+        database: res.database,
+        credentials: res.credentials || null,
+        notes: notesFor(appId),
+      })
     } catch (err: any) {
       toast(err.message, 'bad')
     } finally {
       setBusy(false)
     }
+  }
+
+  const notesFor = (id: string): string[] => {
+    if (id === 'laravel') return ['Database created and migrations run', '.env wired to the local MySQL', 'APP_KEY generated and storage linked', 'Virtual host with HTTPS']
+    if (id === 'wordpress') return ['Database, tables and the admin account created', 'wp-config.php with fresh salts', 'Virtual host with HTTPS']
+    if (id === 'codeigniter') return ['Database created', '.env wired to the local MySQL', 'Virtual host with HTTPS']
+    if (id === 'symfony') return ['Skeleton installed via Composer', '.env generated', 'public/ vhost']
+    if (id === 'nextjs') return ['Starter cloned from the official repository', 'Open the folder terminal and run npm install']
+    return ['Files, database and virtual host ready']
   }
 
   const phpList: RuntimeInfo[] = boot.runtimes.php || []

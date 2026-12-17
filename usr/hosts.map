@@ -7,6 +7,12 @@
     "portfolio.test",
     "www.portfolio.test",
     "selftest.test",
-    "www.selftest.test"
+    "www.selftest.test",
+    "wptest.test",
+    "www.wptest.test",
+    "lvtest.test",
+    "www.lvtest.test",
+    "citest.test",
+    "www.citest.test"
   ]
 }

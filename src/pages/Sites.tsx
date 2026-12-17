@@ -1,7 +1,9 @@
 import React from 'react'
 import { call, type Bootstrap, type Site } from '../lib/api'
-import { Btn, Card, Chip, EmptyState, Field, IconBtn, Input, Modal, Select, Toggle } from '../components/ui'
+import { Btn, Card, Chip, EmptyState, Field, IconBtn, Input, Modal, Progress, Select, Toggle } from '../components/ui'
+import { InstallResultModal, type InstallResult } from '../components/InstallResult'
 import { Icon } from '../components/Icons'
+import { subscribe } from '../lib/api'
 
 export default function Sites ({ boot, sites, toast, refresh }: {
   boot: Bootstrap
@@ -15,6 +17,8 @@ export default function Sites ({ boot, sites, toast, refresh }: {
   const [syncing, setSyncing] = React.useState(false)
   const [form, setForm] = React.useState({ name: '', framework: '', php: '', ssl: !!boot.settings.web.autoSsl })
   const [deleteFiles, setDeleteFiles] = React.useState(false)
+  const [installing, setInstalling] = React.useState<{ percent: number; message: string } | null>(null)
+  const [result, setResult] = React.useState<InstallResult | null>(null)
 
   const filtered = sites.filter((s) => {
     const q = query.trim().toLowerCase()
@@ -22,9 +26,40 @@ export default function Sites ({ boot, sites, toast, refresh }: {
     return s.name.includes(q) || s.domain.includes(q) || s.framework.toLowerCase().includes(q)
   })
 
+  React.useEffect(() => subscribe('progress', (p: any) => {
+    if (p && p.app === 'app') setInstalling({ percent: p.percent ?? 0, message: p.message || p.phase || 'working' })
+  }), [])
+
+  // choosing a framework here means "install it for me", not just remembering a label
+  const INSTALLABLE: Record<string, string> = {
+    laravel: 'laravel',
+    wordpress: 'wordpress',
+    symfony: 'symfony',
+    codeigniter: 'codeigniter',
+    nextjs: 'nextjs',
+  }
+
   const create = async () => {
     if (!form.name.trim()) return toast('Project name is required', 'bad')
+    const appId = INSTALLABLE[form.framework]
     try {
+      if (appId) {
+        setInstalling({ percent: 2, message: 'Preparing…' })
+        const res = await call<any>('apps.create', { appId, name: form.name, php: form.php || undefined, ssl: form.ssl })
+        setInstalling(null)
+        setCreating(false)
+        setForm({ name: '', framework: '', php: '', ssl: !!boot.settings.web.autoSsl })
+        refresh()
+        setResult({
+          name: appId,
+          url: res.url,
+          dir: res.dir,
+          database: res.database,
+          credentials: res.credentials || null,
+          notes: notesFor(appId),
+        })
+        return
+      }
       const res = await call<any>('sites.create', {
         name: form.name,
         framework: form.framework || undefined,
@@ -36,8 +71,18 @@ export default function Sites ({ boot, sites, toast, refresh }: {
       setForm({ name: '', framework: '', php: '', ssl: !!boot.settings.web.autoSsl })
       refresh()
     } catch (err: any) {
+      setInstalling(null)
       toast(err.message, 'bad')
     }
+  }
+
+  const notesFor = (id: string): string[] => {
+    if (id === 'laravel') return ['Database created and migrations run', '.env wired to the local MySQL', 'APP_KEY generated and storage linked', 'Virtual host with HTTPS']
+    if (id === 'wordpress') return ['Database, tables and the admin account created', 'wp-config.php with fresh salts', 'Virtual host with HTTPS']
+    if (id === 'codeigniter') return ['Database created', '.env wired to the local MySQL', 'Virtual host with HTTPS']
+    if (id === 'symfony') return ['Skeleton installed via Composer', '.env generated', 'public/ vhost']
+    if (id === 'nextjs') return ['Starter cloned from the official repository', 'Open the folder terminal and run npm install']
+    return ['Folder, virtual host and hosts entry ready']
   }
 
   const sync = async () => {
@@ -153,14 +198,29 @@ export default function Sites ({ boot, sites, toast, refresh }: {
         onClose={() => setCreating(false)}
         title="New site"
         subtitle="Creates the folder, virtual host and browser entry in one step."
-        footer={<><Btn variant="ghost" onClick={() => setCreating(false)}>Cancel</Btn><Btn variant="primary" icon="plus" onClick={create}>Create site</Btn></>}
+        footer={<>
+          <Btn variant="ghost" onClick={() => setCreating(false)} disabled={!!installing}>Cancel</Btn>
+          <Btn variant="primary" icon={installing ? 'refresh' : 'plus'} onClick={create} disabled={!!installing}>
+            {installing ? 'Installing, please wait…' : INSTALLABLE[form.framework] ? 'Install site' : 'Create site'}
+          </Btn>
+        </>}
       >
         <div className="grid gap-3">
           <Field label="Project name" hint={`Folder name inside www · domain becomes name.${boot.settings.web.tld}`}>
             <Input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="myproject" />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Framework">
+            {installing && (
+            <div className="rounded-xl px-3 py-2.5" style={{ background: 'var(--field)', border: '1px solid var(--line)' }}>
+              <div className="mb-1 flex items-center justify-between text-[10.5px]">
+                <span className="muted">{installing.message}</span>
+                <span className="tnum faint">{Math.round(installing.percent)}%</span>
+              </div>
+              <Progress value={installing.percent} />
+              <p className="mt-1.5 text-[10px] faint">Laravel and Symfony install in their own console window … leave it open, this dialog continues by itself.</p>
+            </div>
+          )}
+          <Field label="Framework">
               <Select value={form.framework} onChange={(e) => setForm({ ...form, framework: e.target.value })} options={frameworks} />
             </Field>
             <Field label="PHP version">
@@ -197,6 +257,7 @@ export default function Sites ({ boot, sites, toast, refresh }: {
           <Toggle on={deleteFiles} onChange={setDeleteFiles} />
         </div>
       </Modal>
+      {result && <InstallResultModal result={result} onClose={() => setResult(null)} />}
     </div>
   )
 }

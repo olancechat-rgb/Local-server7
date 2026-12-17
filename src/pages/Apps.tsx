@@ -1,6 +1,7 @@
 import React from 'react'
 import { call, subscribe, type AppEntry, type Bootstrap } from '../lib/api'
 import { Btn, Card, Chip, Field, Input, Modal, Progress, Select, Toggle } from '../components/ui'
+import { InstallResultModal, type InstallResult } from '../components/InstallResult'
 import { Icon } from '../components/Icons'
 
 const APP_ICON: Record<string, string> = {
@@ -23,6 +24,7 @@ export default function Apps ({ boot, toast, refresh }: {
   const [ssl, setSsl] = React.useState(!!boot.settings.web.autoSsl)
   const [busy, setBusy] = React.useState(false)
   const [progress, setProgress] = React.useState<{ percent: number; message: string } | null>(null)
+  const [result, setResult] = React.useState<InstallResult | null>(null)
 
   React.useEffect(() => subscribe('progress', (p: any) => {
     if (!p) return
@@ -43,10 +45,16 @@ export default function Apps ({ boot, toast, refresh }: {
     try {
       const res = await call<any>('apps.create', { appId: target.id, name: name.trim(), php: php || undefined, ssl })
       setProgress({ percent: 100, message: 'Done' })
-      toast(`${target.name} installed at ${res.url}`, 'ok')
       setTarget(null)
       refresh()
-      await call('shell.openExternal', { url: res.url })
+      setResult({
+        name: target.name,
+        url: res.url,
+        dir: res.dir,
+        database: res.database,
+        credentials: res.credentials || null,
+        notes: notesFor(target.id),
+      })
     } catch (err: any) {
       toast(err.message, 'bad')
     } finally {
@@ -55,6 +63,15 @@ export default function Apps ({ boot, toast, refresh }: {
   }
 
   const apps = boot.apps || []
+
+function notesFor (id: string): string[] {
+  if (id === 'laravel') return ['Database created and migrations run', '.env wired to the local MySQL', 'APP_KEY generated and storage linked', 'Virtual host with HTTPS']
+  if (id === 'wordpress') return ['Database, tables and the admin account created', 'wp-config.php with fresh salts', 'Virtual host with HTTPS']
+  if (id === 'codeigniter') return ['Database created', '.env wired to the local MySQL', 'Virtual host with HTTPS']
+  if (id === 'symfony') return ['Skeleton installed via Composer', '.env generated', 'public/ vhost']
+  if (id === 'nextjs') return ['Starter cloned from the official repository', 'Open the folder terminal and run npm install']
+  return ['Files, database and virtual host ready']
+}
 
   return (
     <div className="grid gap-4 pb-2">
@@ -150,6 +167,7 @@ export default function Apps ({ boot, toast, refresh }: {
           )}
         </div>
       </Modal>
+      {result && <InstallResultModal result={result} onClose={() => setResult(null)} />}
     </div>
   )
 }

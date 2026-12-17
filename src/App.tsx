@@ -12,6 +12,7 @@ import Apps from './pages/Apps'
 import Databases from './pages/Databases'
 import Versions from './pages/Versions'
 import Tools from './pages/Tools'
+import DevKit from './pages/DevKit'
 import Logs from './pages/Logs'
 import SettingsPage from './pages/Settings'
 
@@ -249,6 +250,7 @@ export default function App () {
               {page === 'sites' && <Sites boot={boot} sites={sites} toast={toast} refresh={refresh} />}
               {page === 'apps' && <Apps boot={boot} toast={toast} refresh={refresh} />}
               {page === 'versions' && <Versions boot={boot} toast={toast} refresh={refresh} />}
+              {page === 'devkit' && <DevKit boot={boot} toast={toast} />}
               {page === 'tools' && <Tools boot={boot} services={services} busy={busy} onToggle={switchService} toast={toast} refresh={refresh} />}
               {page === 'logs' && <Logs boot={boot} services={services} initial={logFocus} />}
               {page === 'settings' && (

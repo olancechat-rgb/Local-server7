@@ -33,7 +33,7 @@ function iniPath (rt) { return path.join(managedDir(rt), 'php.ini') }
 
 function setKey (text, key, value) {
   const escaped = key.replace(/[.[\]]/g, '\\$&')
-  const re = new RegExp(`^\\s*;?\\s*${escaped}\\s*=.*$`, 'mi')
+  const re = new RegExp(`^\\s*;?\\s*${escaped}\\s*=.*$`, 'gmi')
   const line = `${key} = ${value}`
   if (re.test(text)) return text.replace(re, line)
   return text.trimEnd() + `\n${line}\n`
@@ -69,6 +69,7 @@ function ensureIni (rt) {
   text = setKey(text, 'max_input_time', String(s.maxExecutionTime || 300))
 
   for (const name of DEFAULT_EXTENSIONS) text = enableIfPresent(text, rt, name)
+  text = dedupeExtensions(text)
   fs.writeFileSync(target, text, 'utf8')
   return target
 }
@@ -76,9 +77,26 @@ function ensureIni (rt) {
 /** Extensions a database UI and a normal PHP app need; enabled when the dll exists. */
 const DEFAULT_EXTENSIONS = ['mysqli', 'pdo_mysql', 'mbstring', 'openssl', 'curl', 'fileinfo', 'zip', 'gd', 'exif', 'intl', 'sodium']
 
+/**
+ * Vendor inis (Laragon) routinely repeat extension lines and even list the
+ * ionCube loader twice; PHP then warns on every CLI run and the noise ends
+ * up on stderr. Keep the first active line per target, drop the rest.
+ */
+function dedupeExtensions (text) {
+  const seen = new Set()
+  return text.split(/\r\n|\r|\n/).filter((line) => {
+    const m = line.match(/^\s*(zend_)?extension\s*=\s*"?([^";\s]+)/i)
+    if (!m) return true
+    const key = (m[1] ? 'z:' : 'e:') + m[2].replace(/^php_/i, '').replace(/\.dll$/i, '').toLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  }).join('\n') + '\n'
+}
+
 function enableIfPresent (text, rt, name) {
   if (!fs.existsSync(path.join(rt.dir, 'ext', 'php_' + name + '.dll'))) return text
-  const re = new RegExp('^\\s*;?\\s*extension\\s*=\\s*"?\\s*php_' + name + '(?:\\.dll)?\\s*"?\\s*$', 'mi')
+  const re = new RegExp('^\\s*;?\\s*extension\\s*=\\s*"?(?:php_)?' + name + '(?:\\.dll)?"?\\s*$', 'gmi')
   if (re.test(text)) return text.replace(re, 'extension=' + name)
   return text.trimEnd() + String.fromCharCode(10) + 'extension=' + name + String.fromCharCode(10)
 }
