@@ -466,6 +466,47 @@ ${[
   `),
   S('mail', `<rect x="4" y="8" width="24" height="17" rx="2" fill="#3b78c9"/><path d="M5 10 L16 19 L27 10" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M5 24 L12.5 17 M27 24 L19.5 17" stroke="#1c4c9e" stroke-width="1.6"/>`),
   S('x-mark', `<path d="M7 7 L25 25 M25 7 L7 25" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>`),
+  S('plus', `
+    <defs><radialGradient id="i-plus-g" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#a8f083"/><stop offset=".5" stop-color="#3bb43e"/><stop offset="1" stop-color="#187a20"/></radialGradient></defs>
+    <circle cx="16" cy="16" r="13" fill="url(#i-plus-g)" stroke="#0f5a16" stroke-width="1.5"/>
+    <path d="M16 8.6 V23.4 M8.6 16 H23.4" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/>
+  `),
+  S('trash', `
+    <path d="M9 10.4 h14 l-1.3 15.2 a2 2 0 0 1 -2 1.8 H12.3 a2 2 0 0 1 -2 -1.8 Z" fill="#e9edf2" stroke="#5e6a79" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M6.4 9.2 h19.2 M12.2 9 V6.2 a1.6 1.6 0 0 1 1.6 -1.6 h4.4 a1.6 1.6 0 0 1 1.6 1.6 V9" fill="none" stroke="#5e6a79" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M13.4 14 V23 M18.6 14 V23" stroke="#8a95a3" stroke-width="1.8" stroke-linecap="round"/>
+  `),
+  S('edit', `
+    <path d="M6.2 25.8 l1.3 -5.6 L20.2 7.5 l4.3 4.3 L11.8 24.5 Z" fill="#ffd45c" stroke="#8a5a08" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M20.2 7.5 l2.4 -2.4 a1.8 1.8 0 0 1 2.5 0 l1.8 1.8 a1.8 1.8 0 0 1 0 2.5 l-2.4 2.4 Z" fill="#f08a5a" stroke="#8a3a12" stroke-width="1.4" stroke-linejoin="round"/>
+  `),
+  S('download', `
+    <defs><linearGradient id="i-dl-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fcbff"/><stop offset="1" stop-color="#1958b3"/></linearGradient></defs>
+    <path d="M16 4 V19.4" fill="none" stroke="url(#i-dl-g)" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M9.4 14 L16 21.2 L22.6 14 Z" fill="#2d7fe0" stroke="#15479a" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M5.4 22.6 V26 a1.6 1.6 0 0 0 1.6 1.6 h18 a1.6 1.6 0 0 0 1.6 -1.6 v-3.4" fill="none" stroke="#4c5a6c" stroke-width="2.4" stroke-linecap="round"/>
+  `),
+  S('key', `
+    <defs><linearGradient id="i-key-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe694"/><stop offset="1" stop-color="#d99a16"/></linearGradient></defs>
+    <circle cx="10.6" cy="21.4" r="5.6" fill="url(#i-key-g)" stroke="#7d5608" stroke-width="1.5"/>
+    <circle cx="10.6" cy="21.4" r="2" fill="#fff6d6" stroke="#7d5608" stroke-width="1"/>
+    <path d="M14.6 17.4 L26.4 5.6 M22 10 l3.2 3.2 M25 7 l2.6 2.6" fill="none" stroke="#c98a10" stroke-width="3" stroke-linecap="round"/>
+  `),
+  S('lock', `
+    <path d="M9.4 14.6 h13.2 a1.6 1.6 0 0 1 1.6 1.6 v9.6 a1.6 1.6 0 0 1 -1.6 1.6 H9.4 a1.6 1.6 0 0 1 -1.6 -1.6 v-9.6 a1.6 1.6 0 0 1 1.6 -1.6 Z" fill="#d7dde5" stroke="#4f5b6a" stroke-width="1.6"/>
+    <path d="M11.2 14.4 v-3.6 a4.8 4.8 0 0 1 9.6 0 v3.6" fill="none" stroke="#5b6776" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="16" cy="20.4" r="2" fill="#38455a"/><path d="M16 21.4 V24" stroke="#38455a" stroke-width="1.8" stroke-linecap="round"/>
+  `),
+  S('save', `
+    <path d="M5.4 5.4 h17.4 l3.8 3.8 v17.4 a1.2 1.2 0 0 1 -1.2 1.2 H6.6 a1.2 1.2 0 0 1 -1.2 -1.2 Z" fill="#3f7fd0" stroke="#153f80" stroke-width="1.5" stroke-linejoin="round"/>
+    <rect x="9.4" y="5.6" width="11" height="7.6" fill="#e9eef5" stroke="#153f80" stroke-width="1.1"/>
+    <rect x="9.6" y="17.4" width="12.8" height="9.6" fill="#f3f6fa" stroke="#153f80" stroke-width="1.1"/>
+  `),
+  S('copy', `
+    <rect x="5.4" y="5.4" width="15.4" height="18.4" rx="1.8" fill="#f3f5f8" stroke="#4f5c6d" stroke-width="1.6"/>
+    <path d="M9 9.8 h8 M9 13.4 h8 M9 17 h5.4" stroke="#74808f" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M23 9.8 h1.8 a1.8 1.8 0 0 1 1.8 1.8 v13.2 a1.8 1.8 0 0 1 -1.8 1.8 H13.6 a1.8 1.8 0 0 1 -1.8 -1.8 v-1.4" fill="#dfe5ec" stroke="#4f5c6d" stroke-width="1.6"/>
+  `),
 ].join('\n')}
 </svg>
 `

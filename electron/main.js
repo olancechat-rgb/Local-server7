@@ -25,8 +25,8 @@ ensureDirs()
 
 function windowBounds () {
   const w = settings.get('window', {})
-  const width = Math.min(Math.max(w.width || 1200, 1000), 1800)
-  const height = Math.min(Math.max(w.height || 780, 640), 1200)
+  const width = Math.min(Math.max(w.width || 1200, 1100), 1800)
+  const height = Math.min(Math.max(w.height || 780, 700), 1200)
   const bounds = { width, height }
   if (Number.isFinite(w.x) && Number.isFinite(w.y)) {
     const displays = screen.getAllDisplays()
@@ -55,8 +55,8 @@ function applyUiZoom () {
 function createWindow () {
   win = new BrowserWindow({
     ...windowBounds(),
-    minWidth: 1000,
-    minHeight: 640,
+    minWidth: 1100,
+    minHeight: 700,
     show: false,
     frame: false,
     titleBarStyle: 'hidden',

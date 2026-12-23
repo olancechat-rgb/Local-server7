@@ -6,7 +6,38 @@ import { state, refreshBootstrap, startLoops, subscribe, emit } from './state.js
 import { mountShell, mountCatalogBanner } from './shell.js'
 import { mountSidebar, setActiveNav, PAGE_IDS } from './sidebar.js'
 import { mountDashboard } from './pages/dashboard.js'
-import { mountStub } from './pages/stub.js'
+import { mountSites } from './pages/sites.js'
+import { mountDatabases } from './pages/databases.js'
+import { mountPhp, mountNode, mountPython, mountLanguages } from './pages/runtimes.js'
+import { mountQuickApps, mountFrameworks } from './pages/quickapps.js'
+import { mountTools } from './pages/tools.js'
+import { mountTerminal } from './pages/terminal.js'
+import { mountGit } from './pages/git.js'
+import { mountPerformance } from './pages/performance.js'
+import { mountSecurity } from './pages/security.js'
+import { mountSettings } from './pages/settings.js'
+import { mountAbout } from './pages/about.js'
+import { mountAI } from './pages/ai.js'
+
+const PAGE_MOUNTS = {
+  dashboard: mountDashboard,
+  sites: mountSites,
+  'quick-apps': mountQuickApps,
+  frameworks: mountFrameworks,
+  databases: mountDatabases,
+  tools: mountTools,
+  terminal: mountTerminal,
+  git: mountGit,
+  ai: mountAI,
+  php: mountPhp,
+  node: mountNode,
+  python: mountPython,
+  languages: mountLanguages,
+  performance: mountPerformance,
+  security: mountSecurity,
+  settings: mountSettings,
+  about: mountAbout,
+}
 import { icon } from './icons.js'
 import { esc } from './dom.js'
 import { showAbout, showUpdatePrompt, checkForUpdates, fail } from './actions.js'
@@ -20,7 +51,7 @@ export function pageTitle (page) {
     dashboard: 'Dashboard', sites: 'Sites & Projects', 'quick-apps': 'Quick Apps', frameworks: 'Framework Installer',
     databases: 'Databases & Backup', tools: 'Tools & Utilities', terminal: 'Terminal', git: 'Git & Version Control',
     ai: 'AI Assistant', php: 'PHP Versions', node: 'Node.js & JavaScript', python: 'Python',
-    languages: 'Programming Languages', performance: 'Performance Monitor', security: 'Security Center', settings: 'Settings',
+    languages: 'Programming Languages', performance: 'Performance Monitor', security: 'Security Center', settings: 'Settings', about: 'About Local Server 7',
   }
   return map[page] || 'Local Server 7'
 }
@@ -47,11 +78,6 @@ function mountFatal (content, err) {
 
 function route () {
   let page = parseHash()
-  if (page === 'about') {
-    showAbout()
-    page = lastPage && lastPage !== 'about' ? lastPage : 'dashboard'
-    history.replaceState(null, '', '#' + page)
-  }
   if (!PAGE_IDS.includes(page)) page = 'dashboard'
   lastPage = page
 
@@ -61,7 +87,26 @@ function route () {
   content.innerHTML = ''
   setActiveNav(page)
   document.title = page === 'dashboard' ? 'Local Server 7' : `${pageTitle(page)} — Local Server 7`
-  cleanup = page === 'dashboard' ? mountDashboard(content) : mountStub(content, page)
+  const mount = PAGE_MOUNTS[page] || mountDashboard
+  try {
+    cleanup = mount(content)
+  } catch (err) {
+    console.error(err)
+    content.innerHTML = `
+      <div class="page">
+        <div class="page-stub">
+          <div class="stub-ico">${icon('error')}</div>
+          <div class="stub-copy">
+            <h2>${esc(pageTitle(page))} could not be displayed</h2>
+            <p>${esc((err && err.message) || String(err))}</p>
+            <div class="stub-actions"><button class="btn primary" type="button" id="page-retry">${icon('refresh')}<span>Try again</span></button></div>
+          </div>
+        </div>
+      </div>`
+    const rb = content.querySelector('#page-retry')
+    if (rb) rb.addEventListener('click', () => route())
+    cleanup = null
+  }
 }
 
 async function updateGate () {

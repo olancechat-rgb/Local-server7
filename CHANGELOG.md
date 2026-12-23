@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.0 - 2026-12-24
+
+### Added
+- Every sidebar page is now functional on the classic silver design system: Sites & Projects,
+  Quick Apps catalog, Framework Installer, Databases & Backup, Tools & Utilities, Terminal,
+  Git & Version Control, AI Assistant, PHP Versions, Node.js & Python, Programming Languages,
+  Performance Monitor, Security Center, Settings and About Local Server 7
+- AI Assistant: bring-your-own-key chat (OpenAI, Anthropic, Gemini, OpenRouter or a custom
+  OpenAI-compatible endpoint) with the live system state attached, plus an offline local
+  diagnostic scan; settings stored in usr/ai.json
+- Security Center audit with one-click fixes (LAN access, MySQL root password, hosts entries,
+  Port Doctor, auto-SSL, phpMyAdmin, configuration backups)
+- Terminal runs real commands with PHP, MySQL, Composer, Node.js, Python and Git on PATH
+- Git page: status, branches, history, commit, pull / push / fetch, checkout, clone
+- Performance Monitor: live tiles and rolling graphs, process footprint, listening ports
+- Settings write straight into usr/config.json (startup, web, ports, window, toolkit, updates)
+- New engine handlers: terminal.run, git.state, git.op, langs.detect, security.*, ai.*
+
+### Changed
+- Minimum window size is 1100 x 700; the placeholder page module is removed
+
 ## 0.4.0 - 2026-12-24
 
 ### Changed

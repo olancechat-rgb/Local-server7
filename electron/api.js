@@ -28,6 +28,8 @@ const uninstall = require('./lib/uninstall')
 const certs = require('./lib/certs')
 const phplib = require('./lib/php')
 const stats = require('./lib/stats')
+const developer = require('./lib/developer')
+const { Store } = require('./lib/store')
 const logger = require('./lib/logger')
 const { run, openExternal, openPath, killTree } = require('./lib/process')
 
@@ -159,6 +161,139 @@ function detectDevTools () {
     out[id] = { found: !!found, path: found }
   }
   return out
+}
+
+/* ----------------------------------------------------- config backups -- */
+function configBackupsDir () { return path.join(paths.usr, 'backups') }
+function listConfigBackups () {
+  try {
+    return fs.readdirSync(configBackupsDir())
+      .filter((f) => /^config-.*\.json$/.test(f))
+      .map((f) => { const st = fs.statSync(path.join(configBackupsDir(), f)); return { file: f, size: st.size, modified: st.mtimeMs } })
+      .sort((a, b) => b.modified - a.modified)
+  } catch { return [] }
+}
+function backupConfig () {
+  const src = paths.configFile
+  if (!fs.existsSync(src)) throw new Error('config.json does not exist yet')
+  fs.mkdirSync(configBackupsDir(), { recursive: true })
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  const name = 'config-' + stamp + '.json'
+  fs.copyFileSync(src, path.join(configBackupsDir(), name))
+  logger.info('security', 'configuration backed up -> ' + name)
+  return { ok: true, file: name, backups: listConfigBackups() }
+}
+
+/* ---------------------------------------------------------- AI providers -- */
+const AI_PROVIDERS = {
+  openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  anthropic: { label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-3-5-haiku-latest' },
+  gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.0-flash' },
+  openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini' },
+  custom: { label: 'Custom / self-hosted (OpenAI compatible)', baseUrl: '', model: '' },
+}
+const aiStore = new Store(path.join(paths.usr, 'ai.json'), { provider: 'openai', apiKey: '', model: '', baseUrl: '', temperature: 0.2 })
+
+function aiPublic () {
+  const d = aiStore.get()
+  return {
+    provider: d.provider || 'openai',
+    model: d.model || '',
+    baseUrl: d.baseUrl || '',
+    temperature: Number.isFinite(Number(d.temperature)) ? Number(d.temperature) : 0.2,
+    hasKey: !!d.apiKey,
+    keyTail: d.apiKey ? String(d.apiKey).slice(-4) : '',
+    defaults: Object.fromEntries(Object.entries(AI_PROVIDERS).map(([k, v]) => [k, { label: v.label, baseUrl: v.baseUrl, model: v.model }])),
+  }
+}
+
+function aiContext (portRows) {
+  const snap = services.snapshot()
+  const lines = []
+  lines.push('Local Server 7 on this Windows PC — live state:')
+  lines.push('- Services: ' + snap.map((x) => x.label + '=' + x.status + (x.version ? ' ' + x.version : '') + (x.port ? ' :' + x.port : '')).join('; '))
+  const s = settings.get()
+  lines.push('- Web server setting: ' + (s.web?.server || 'apache') + '; auto-SSL ' + (s.web?.autoSsl ? 'on' : 'off') + '; LAN access ' + (s.web?.lan ? 'ON' : 'off') + '; TLD .' + (s.web?.tld || 'test'))
+  lines.push('- Ports: ' + Object.entries(s.ports || {}).map(([k, v]) => k + '=' + v).join(', '))
+  try {
+    const scan = discovery.scan()
+    for (const kind of ['php', 'node', 'python', 'mysql', 'apache', 'nginx']) {
+      const list = scan[kind] || []
+      if (list.length) lines.push('- ' + kind + ' runtimes: ' + list.map((r) => r.version + (r.threadSafe === false ? ' (NTS)' : '')).join(', ') + '; active ' + ((s.runtimes && s.runtimes[kind]) || '—'))
+    }
+  } catch {}
+  try { lines.push('- Sites: ' + (sitesLib.list().map((x) => x.name + ' -> ' + x.domain + ' (' + (x.framework || 'php') + ', php ' + (x.php || 'global') + ', ssl ' + (x.ssl ? 'on' : 'off') + ')').join('; ') || 'none')) } catch {}
+  try {
+    const names = sitesLib.list().flatMap((x) => [x.domain, ...(x.aliases || [])])
+    const missing = hosts.missing(names)
+    lines.push('- Hosts file: ' + (missing.length ? 'missing entries for ' + missing.join(', ') : 'all local domains mapped'))
+  } catch {}
+  if (portRows) {
+    const busy = portRows.filter((r) => r.owner)
+    lines.push('- Ports in use: ' + (busy.map((r) => r.port + ' -> ' + (r.mine ? 'Local Server 7 (' + r.service + ')' : ((r.owner && (r.owner.name || 'PID ' + r.owner.pid)) || 'unknown'))).join('; ') || 'none of the Local Server 7 ports'))
+  }
+  try { lines.push('- Recent app log: ' + logger.recent(25).map((l) => '[' + l.level + '] ' + l.scope + ': ' + l.message).join(' | ')) } catch {}
+  return lines.join('\n')
+}
+
+async function aiChat ({ messages, system } = {}) {
+  const cfg = aiStore.get()
+  if (!cfg.apiKey) throw new Error('No AI provider key yet. Open Provider settings on this page and save an API key first.')
+  const provider = cfg.provider || 'openai'
+  const meta = AI_PROVIDERS[provider] || AI_PROVIDERS.openai
+  const model = String(cfg.model || meta.model || '').trim()
+  if (!model) throw new Error('Set a model name in Provider settings.')
+  const base = String(cfg.baseUrl || meta.baseUrl || '').replace(/\/+$/, '')
+  if (!base) throw new Error('Set the API base URL for the custom provider.')
+  let portRows = null
+  try { portRows = await handlers['doctor.ports']() } catch {}
+  const sys = 'You are the AI Assistant inside Local Server 7, a Windows local development environment. ' +
+    'Be concise and practical. Use the live state below when it is relevant; never invent versions or services.\n\n' +
+    (system ? system + '\n\n' : '') + aiContext(portRows)
+  const history = (Array.isArray(messages) ? messages : []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && m.content)
+  if (!history.length) throw new Error('Nothing to send')
+  const temperature = Math.min(1.5, Math.max(0, Number(cfg.temperature)))
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), 90000)
+  try {
+    let url, headers = { 'Content-Type': 'application/json' }, body, pick
+    if (provider === 'anthropic') {
+      url = base + '/messages'
+      headers = { ...headers, 'x-api-key': cfg.apiKey, 'anthropic-version': '2023-06-01' }
+      body = { model, max_tokens: 1600, temperature, system: sys, messages: history.map((m) => ({ role: m.role, content: m.content })) }
+      pick = (j) => (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n')
+    } else if (provider === 'gemini') {
+      url = base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(cfg.apiKey)
+      body = {
+        system_instruction: { parts: [{ text: sys }] },
+        contents: history.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+        generationConfig: { temperature, maxOutputTokens: 1600 },
+      }
+      pick = (j) => (((j.candidates || [])[0] || {}).content?.parts || []).map((p) => p.text || '').join('')
+    } else {
+      url = base + '/chat/completions'
+      headers = { ...headers, Authorization: 'Bearer ' + cfg.apiKey }
+      if (provider === 'openrouter') { headers['HTTP-Referer'] = 'https://www.olance.com.bd'; headers['X-Title'] = 'Local Server 7' }
+      body = { model, temperature, messages: [{ role: 'system', content: sys }, ...history.map((m) => ({ role: m.role, content: m.content }))] }
+      pick = (j) => (((j.choices || [])[0] || {}).message || {}).content || ''
+    }
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ctl.signal })
+    const text = await res.text()
+    let json = null
+    try { json = JSON.parse(text) } catch {}
+    if (!res.ok) {
+      const msg = (json && (json.error?.message || json.message || json.error)) || text.slice(0, 300) || ('HTTP ' + res.status)
+      throw new Error(meta.label + ' answered ' + res.status + ': ' + (typeof msg === 'string' ? msg : JSON.stringify(msg)))
+    }
+    const reply = String(pick(json || {}) || '').trim()
+    if (!reply) throw new Error('The provider returned an empty answer.')
+    logger.info('ai', meta.label + ' · ' + model + ' · ' + reply.length + ' chars')
+    return { ok: true, reply, model, provider, at: Date.now() }
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('The AI provider did not answer within 90 seconds.')
+    if (/fetch failed|ENOTFOUND|ECONNREFUSED|getaddrinfo/i.test(err.message)) throw new Error('Could not reach the AI provider — check the internet connection or the API base URL. (' + err.message + ')')
+    throw err
+  } finally { clearTimeout(timer) }
 }
 
 const handlers = {
@@ -590,6 +725,91 @@ const handlers = {
     } catch { return [] }
   },
   'logs.tail': async ({ file, lines }) => logger.tail(path.join(paths.logs, path.basename(file)), lines || 300),
+
+  /* ------------------------------------------------------- terminal / git */
+  'terminal.run': async ({ cmd, cwd } = {}) => developer.runCommand({ cmd, cwd }),
+  'git.state': async ({ dir } = {}) => developer.gitState({ dir }),
+  'git.op': async ({ op, ...rest } = {}) => developer.gitOp(op, rest),
+  'langs.detect': async () => ({ languages: developer.detectLangs() }),
+
+  /* -------------------------------------------------------------- security */
+  'security.audit': async () => {
+    const checks = []
+    const s = settings.get()
+    checks.push({
+      id: 'lan', title: 'Loopback-only services', level: s.web?.lan ? 'bad' : 'ok', ok: !s.web?.lan,
+      detail: s.web?.lan
+        ? 'LAN access is ON — other devices on your network can reach your sites and phpMyAdmin.'
+        : 'Apache/Nginx and MySQL listen on this PC only (127.0.0.1).',
+      fix: s.web?.lan ? 'disableLan' : null,
+    })
+    const hasPw = !!String(s.mysql?.rootPassword || '').length
+    checks.push({
+      id: 'mysql-pw', title: 'MySQL root password', level: hasPw ? 'ok' : 'warn', ok: hasPw,
+      detail: hasPw ? 'A root password is configured for the local MySQL server.' : 'The MySQL root account has no password. Acceptable on a loopback-only dev PC; set one in Settings → Security if others use this computer.',
+      fix: 'mysqlPassword',
+    })
+    let sites = []
+    try { sites = sitesLib.list() } catch {}
+    const names = sites.flatMap((x) => [x.domain, ...(x.aliases || [])])
+    const missing = hosts.missing(names)
+    checks.push({
+      id: 'hosts', title: 'Hosts file entries', level: missing.length ? 'warn' : 'ok', ok: !missing.length,
+      detail: missing.length ? (missing.length + ' local domain(s) are not mapped yet: ' + missing.slice(0, 4).join(', ')) : ('All ' + names.length + ' local domain(s) resolve from the Windows hosts file.'),
+      fix: missing.length ? 'fixHosts' : null,
+    })
+    let portRows = []
+    try { portRows = await handlers['doctor.ports']() } catch {}
+    const foreign = portRows.filter((r) => r.owner && !r.mine)
+    checks.push({
+      id: 'ports', title: 'Port conflicts', level: foreign.length ? 'bad' : 'ok', ok: !foreign.length,
+      detail: foreign.length ? (foreign.length + ' required port(s) are held by other programs: ' + foreign.map((r) => r.port + ' (' + ((r.owner && (r.owner.name || 'PID ' + r.owner.pid)) || 'unknown') + ')').join(', ')) : 'Every port Local Server 7 needs is free or held by its own service.',
+      fix: foreign.length ? 'portDoctor' : null,
+    })
+    checks.push({
+      id: 'ssl', title: 'Local HTTPS certificates', level: s.web?.autoSsl ? 'ok' : 'info', ok: true,
+      detail: s.web?.autoSsl ? 'auto-SSL is on — new sites receive a locally-trusted certificate.' : 'auto-SSL is off — sites are served over plain HTTP.',
+      fix: s.web?.autoSsl ? null : 'enableSsl',
+    })
+    let pa = { installed: false }
+    try { pa = phpmyadmin.state() } catch {}
+    checks.push({
+      id: 'pma', title: 'phpMyAdmin', level: pa.installed ? 'ok' : 'warn', ok: !!pa.installed,
+      detail: pa.installed ? ('Available at ' + pa.url + ' (' + (pa.source === 'app' ? 'bundled' : (pa.source || 'local')) + ').') : 'phpMyAdmin was not found — install the bundled copy from Tools & Utilities.',
+      fix: pa.installed ? null : 'installPma',
+    })
+    const backups = listConfigBackups()
+    checks.push({
+      id: 'backup', title: 'Configuration backup', level: backups.length ? 'ok' : 'info', ok: backups.length > 0,
+      detail: backups.length ? (backups.length + ' configuration backup(s) in usr/backups — latest ' + backups[0].file + '.') : 'No configuration backup yet. Create one before big changes.',
+      fix: 'backupConfig',
+    })
+    const bad = checks.filter((c) => c.level === 'bad').length
+    const warn = checks.filter((c) => c.level === 'warn').length
+    return { checks, bad, warn, checkedAt: Date.now() }
+  },
+  'security.backups': async () => ({ backups: listConfigBackups() }),
+  'security.backupConfig': async () => backupConfig(),
+
+  /* --------------------------------------------------------------------- AI */
+  'ai.get': async () => aiPublic(),
+  'ai.set': async ({ provider, apiKey, clearKey, model, baseUrl, temperature } = {}) => {
+    if (provider && !AI_PROVIDERS[provider]) throw new Error('Unknown AI provider')
+    if (provider) aiStore.set('provider', provider)
+    if (clearKey) aiStore.set('apiKey', '')
+    else if (typeof apiKey === 'string' && apiKey.trim()) aiStore.set('apiKey', apiKey.trim())
+    if (model !== undefined) aiStore.set('model', String(model || '').trim())
+    if (baseUrl !== undefined) aiStore.set('baseUrl', String(baseUrl || '').trim())
+    if (temperature !== undefined && Number.isFinite(Number(temperature))) aiStore.set('temperature', Math.min(1.5, Math.max(0, Number(temperature))))
+    logger.info('ai', 'provider settings saved (' + aiStore.get('provider') + ')')
+    return aiPublic()
+  },
+  'ai.chat': async ({ messages, system } = {}) => aiChat({ messages, system }),
+  'ai.context': async () => {
+    let portRows = null
+    try { portRows = await handlers['doctor.ports']() } catch {}
+    return { context: aiContext(portRows) }
+  },
 
   /* ----------------------------------------------------------------- window */
   'window.minimize': async () => { require('electron').BrowserWindow.getAllWindows()[0]?.minimize(); return { ok: true } },
