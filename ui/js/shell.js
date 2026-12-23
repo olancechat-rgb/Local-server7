@@ -15,6 +15,20 @@ import {
 
 const REPO_URL = 'https://github.com/olancechat-rgb/Local-server7'
 
+function updateMenuLabel () {
+  const u = state.update
+  if (!u) return 'Update status not checked yet'
+  if (u.updateAvailable) return `Update v${u.latest} is available`
+  if (u.ok) return `Up to date — v${u.current}`
+  return 'Update feed unreachable (offline?)'
+}
+
+function openPremium (key) {
+  const s = (state.boot && state.boot.settings && state.boot.settings.premium) || {}
+  const fallback = key === 'accountUrl' ? 'https://localserver7.com/login' : 'https://localserver7.com/pricing'
+  guard(() => call('shell.openExternal', { url: s[key] || fallback }))
+}
+
 function menuDefs () {
   return [
     {
@@ -59,8 +73,27 @@ function menuDefs () {
       id: 'ai', label: 'AI Assistant',
       items: [
         { label: 'Open AI Assistant', icon: 'ai', act: () => navigate('ai') },
+        { label: 'Provider & API key…', icon: 'key', act: () => navigate('ai') },
         { sep: true },
-        { label: 'No AI engine connected yet', icon: 'info', disabled: true },
+        { label: 'Free plan — bring your own API key', icon: 'info', disabled: true },
+      ],
+    },
+    {
+      id: 'update', label: 'Update',
+      items: [
+        { label: 'Open Software Update Center', icon: 'update', act: () => navigate('updates') },
+        { label: 'Check for Updates…', icon: 'refresh', act: () => checkForUpdates(true) },
+        { sep: true },
+        { label: updateMenuLabel, icon: 'info', disabled: true },
+      ],
+    },
+    {
+      id: 'premium', label: 'Premium',
+      items: [
+        { label: 'Premium Membership', icon: 'star', act: () => navigate('premium') },
+        { sep: true },
+        { label: 'Upgrade to Premium…', icon: 'star', act: () => openPremium('pricingUrl') },
+        { label: 'Connect Your Account…', icon: 'globe', act: () => openPremium('accountUrl') },
       ],
     },
     {
@@ -105,9 +138,12 @@ function openDropdown (btn, def) {
     if (it.sep) { const s = document.createElement('div'); s.className = 'sep'; drop.appendChild(s); continue }
     const b = document.createElement('button')
     b.type = 'button'
-    b.className = 'mi' + (it.disabled ? ' disabled' : '')
-    b.innerHTML = `<span class="ic">${it.icon ? icon(it.icon) : ''}</span><span>${esc(it.label)}</span>`
-    b.addEventListener('click', () => { closeDropdown(); try { it.act && it.act() } catch (err) { fail(err) } })
+    const label = typeof it.label === 'function' ? it.label() : it.label
+    const disabled = typeof it.disabled === 'function' ? it.disabled() : it.disabled
+    const ico = typeof it.icon === 'function' ? it.icon() : it.icon
+    b.className = 'mi' + (disabled ? ' disabled' : '')
+    b.innerHTML = `<span class="ic">${ico ? icon(ico) : ''}</span><span>${esc(label)}</span>`
+    b.addEventListener('click', () => { if (disabled) return; closeDropdown(); try { it.act && it.act() } catch (err) { fail(err) } })
     drop.appendChild(b)
   }
   document.body.appendChild(drop)

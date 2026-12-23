@@ -72,6 +72,15 @@ const DEFAULTS = {
     lastCheck: null,
     latest: null,
     skipVersion: null,
+    channel: 'stable',
+    lastInstall: null,
+  },
+  premium: {
+    // The official website and cloud licence server are configured centrally
+    // once they exist; these defaults keep the Premium page honest offline.
+    pricingUrl: 'https://localserver7.com/pricing',
+    accountUrl: 'https://localserver7.com/login',
+    licenseServer: '',
   },
   ui: {
     lastPage: 'dashboard',

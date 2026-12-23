@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.0 - 2026-12-24
+
+### Added
+- Header "Update" menu opening the Software Update Center: installed version, release
+  channel, installation date, last check, update status, grouped release notes (new
+  features, improvements, bug fixes, security fixes) and update type (major, minor,
+  patch, security, emergency)
+- Download & Install Update with progress, size and speed; SHA-256 checksum and
+  Authenticode signature report; config backup before install; rollback guidance
+- Release channels: Stable / Beta / Preview (Update Center and Settings)
+- Header "Premium" menu opening the Premium Membership page: Free ($0 forever) and
+  Premium Business ($19/month proposed) plans, Free vs Premium comparison, membership
+  status and Upgrade / Connect Account buttons to the official website
+- Free-first policy: core local development features are never locked; Premium is sold
+  on Advanced AI, Automation, Productivity and Business features (docs/FREE-PREMIUM-POLICY.md)
+- Engine: updates.verify, update channels, notes parsing, update type, install history,
+  pre-install config backup, premium.state entitlement scaffold
+
+### Changed
+- Manual "Check for Updates" now works even when automatic checks are turned off
+
 ## 0.5.0 - 2026-12-24
 
 ### Added

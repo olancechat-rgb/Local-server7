@@ -23,6 +23,7 @@ const dbuis = require('./lib/dbuis')
 const phpmyadmin = require('./lib/phpmyadmin')
 const welcome = require('./lib/welcome')
 const updates = require('./lib/updates')
+const premium = require('./lib/premium')
 const toolkit = require('./lib/toolkit')
 const uninstall = require('./lib/uninstall')
 const certs = require('./lib/certs')
@@ -435,7 +436,16 @@ const handlers = {
     asset,
     onProgress: (p) => services.emit('progress', { app: 'update', ...p }),
   }),
-  'updates.install': async ({ file, version } = {}) => updates.install({ file, version }),
+  'updates.verify': async ({ file } = {}) => updates.verify({ file }),
+  'updates.install': async ({ file, version } = {}) => {
+    // Back up config.json before the installer replaces files; a failed copy
+    // must never block the update itself.
+    let backup = null
+    try { backup = backupConfig() } catch (err) { logger.warn('updates', 'pre-install config backup skipped: ' + err.message) }
+    const res = await updates.install({ file, version })
+    return { ...res, backup }
+  },
+  'premium.state': async () => premium.state(),
   'welcome.restore': async () => welcome.ensure({ force: true }),
   'services.stop': async ({ id }) => services.stop(id),
   'services.restart': async ({ id }) => services.restart(id),

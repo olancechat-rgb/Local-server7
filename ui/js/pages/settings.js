@@ -3,7 +3,7 @@
  * writes through settings.patch and takes effect immediately.
  */
 import { call } from '../bridge.js'
-import { state, settings, subscribe, refreshBootstrap, refreshServices } from '../state.js'
+import { state, settings, subscribe, refreshBootstrap, refreshServices, emit } from '../state.js'
 import { toast } from '../toast.js'
 import { esc } from '../dom.js'
 import { icon } from '../icons.js'
@@ -99,10 +99,11 @@ function render () {
           ${checkRow('Live install terminal', 'Stream installer output (Composer, npm, wp-cli) into the progress window.', 'apps.liveTerminal', s.apps?.liveTerminal !== false)}
         ` })}
         ${card({ ico: 'update', title: 'Updates', flush: true, body: `
+          ${selectRow('Release channel', 'Stable is recommended. Beta and Preview include pre-release builds.', 'updates.channel', s.updates?.channel || 'stable', [['stable', 'Stable release'], ['beta', 'Beta release'], ['preview', 'Preview release']])}
           ${checkRow('Check for updates automatically', 'Looks for a new Local Server 7 release at startup and every 6 hours.', 'updates.check', s.updates?.check !== false)}
           <div class="set-row">
             <div class="set-copy"><div class="set-name">Check now</div><div class="set-hint">${state.update && state.update.checkedAt ? 'Last checked: ' + esc(new Date(state.update.checkedAt).toLocaleString()) : 'Ask the release feed for the latest version.'}</div></div>
-            <div class="set-ctl"><button type="button" class="btn sm" data-act="checkUpdates">${icon('update')}<span>Check for updates</span></button></div>
+            <div class="set-ctl"><button type="button" class="btn sm" data-act="openUpdates">${icon('update')}<span>Update Center</span></button><button type="button" class="btn sm" data-act="checkUpdates">${icon('refresh')}<span>Check now</span></button></div>
           </div>
         ` })}
         ${card({ ico: 'warn', title: 'Reset', body: `
@@ -175,6 +176,9 @@ export function mountSettings (content) {
     await patch(patchObj)
     // settings that change service wiring benefit from a clean re-render
     if (key.startsWith('ports.') || key.startsWith('web.')) await refreshServices().catch(() => {})
+    if (key === 'updates.channel') {
+      try { const info = await call('updates.check', { force: true }); state.update = info; emit('update') } catch { /* offline is fine */ }
+    }
     render()
   }
 
@@ -182,6 +186,7 @@ export function mountSettings (content) {
     openConfig: () => openConfig(),
     openFolder: () => openInstallFolder(),
     checkUpdates: () => checkForUpdates(true),
+    openUpdates: () => { location.hash = 'updates' },
     pmaOpen: () => openDatabaseUi(),
     pmaRefresh: (t) => withBusy(t, () => guard(async () => { const r = await call('phpmyadmin.refresh'); toast(r.ok ? 'phpMyAdmin config refreshed' : 'Could not refresh phpMyAdmin config', r.ok ? 'ok' : 'info'); await loadPma() })),
     pmaInstall: async (t) => {

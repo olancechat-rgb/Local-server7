@@ -45,7 +45,7 @@ auto-update**, **one-click debugging**, **share/public URL**, **backups**,
 - [x] Coloured install terminal, no PowerShell red error blocks
 - [x] One-click silent self-update with SHA-256 verification and relaunch
 
-### Phase B — Accounts & licensing (next)
+### Phase B — Accounts & licensing (desktop UI in 0.6.0; cloud next)
 - [ ] Portal login: app opens `https://www.localserver7.com/login?app=local-server-7&state=…`,
       portal redirects to `localserver7://auth?token=…&state=…`
 - [ ] Custom protocol handler (`app.setAsDefaultProtocolClient('localserver7')`,
@@ -61,6 +61,15 @@ auto-update**, **one-click debugging**, **share/public URL**, **backups**,
 - [ ] Portal side (separate repo/app): login, license keys, device seats,
       Stripe/Paddle checkout, download links
 - [ ] Update notes can carry `Plan: pro` / `channel: beta` once the portal exists
+- [x] Header Update menu + Software Update Center: version info, Stable / Beta / Preview
+      channels, grouped release notes, update type, download with speed, SHA-256 +
+      Authenticode verification, config backup before install, rollback guidance (0.6.0)
+- [x] Header Premium menu + Premium Membership page: Free ($0 forever) vs Premium
+      Business ($19/month proposed), Free vs Premium comparison, upgrade / account links;
+      Free-first policy in `docs/FREE-PREMIUM-POLICY.md` (0.6.0)
+- [x] `premium.js` entitlement scaffold — Free plan default, every core feature free (0.6.0)
+- [ ] Cloud licence server (signed entitlement token, device binding, 7-day offline grace),
+      account portal, payments, promotional popups and the Cloud Super Admin panel
 
 ### Phase C — Developer experience
 - [ ] Xdebug + step-debug toggle per PHP runtime; `xdebug.client_host` doctor
