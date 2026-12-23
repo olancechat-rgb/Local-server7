@@ -1,0 +1,207 @@
+/*
+ * Window chrome: title bar (logo, version, update pill, window buttons),
+ * menu bar with real dropdown menus, and the branding header.
+ */
+import { call } from './bridge.js'
+import { icon, mountSprite } from './icons.js'
+import { state, subscribe, restartService, webServerId } from './state.js'
+import { $, esc } from './dom.js'
+import {
+  navigate, openWebRoot, openInstallFolder, openConfig, openLogsFolder,
+  openLocalhost, openDatabaseUi, openMailbox, openTerminal,
+  showPortDoctor, fixHosts, doBackup, doStartAll, doStopAll, doRestartAll,
+  checkForUpdates, showAbout, fail, guard,
+} from './actions.js'
+
+const REPO_URL = 'https://github.com/olancechat-rgb/Local-server7'
+
+function menuDefs () {
+  return [
+    {
+      id: 'file', label: 'File',
+      items: [
+        { label: 'Open Web Root', icon: 'folder', act: openWebRoot },
+        { label: 'Open Install Folder', icon: 'folder', act: openInstallFolder },
+        { label: 'Open config.json', icon: 'log', act: openConfig },
+        { label: 'Open Logs Folder', icon: 'log', act: openLogsFolder },
+        { sep: true },
+        { label: 'Exit', icon: 'power', act: () => call('window.close').catch(() => {}) },
+      ],
+    },
+    {
+      id: 'services', label: 'Services',
+      items: [
+        { label: 'Start All Services', icon: 'play', act: doStartAll },
+        { label: 'Stop All Services', icon: 'stop', act: doStopAll },
+        { label: 'Restart All Services', icon: 'restart', act: doRestartAll },
+        { sep: true },
+        { label: 'Open localhost', icon: 'globe', act: openLocalhost },
+        { label: 'Open phpMyAdmin', icon: 'database', act: openDatabaseUi },
+        { label: 'Open Mail Inbox', icon: 'mail', act: openMailbox },
+        { sep: true },
+        { label: 'Restart Web Server', icon: 'restart', act: () => restartService(webServerId()) },
+        { label: 'Restart MySQL', icon: 'restart', act: () => restartService('mysql') },
+      ],
+    },
+    {
+      id: 'tools', label: 'Tools',
+      items: [
+        { label: 'Open Terminal', icon: 'terminal', act: openTerminal },
+        { label: 'Port Doctor…', icon: 'gear', act: showPortDoctor },
+        { label: 'Hosts File…', icon: 'globe', act: fixHosts },
+        { label: 'Backup All Databases', icon: 'database', act: doBackup },
+        { label: 'Generate HTTPS Certificates', icon: 'shield', act: () => guard(() => call('certs.ensure'), 'HTTPS certificates are up to date') },
+        { sep: true },
+        { label: 'Check for Updates…', icon: 'update', act: () => checkForUpdates(true) },
+      ],
+    },
+    {
+      id: 'ai', label: 'AI Assistant',
+      items: [
+        { label: 'Open AI Assistant', icon: 'ai', act: () => navigate('ai') },
+        { sep: true },
+        { label: 'No AI engine connected yet', icon: 'info', disabled: true },
+      ],
+    },
+    {
+      id: 'window', label: 'Window',
+      items: [
+        { label: 'Minimize', icon: 'w-min', act: () => call('window.minimize').catch(() => {}) },
+        { label: 'Maximize / Restore', icon: 'w-max', act: () => call('window.maximize').catch(() => {}) },
+        { sep: true },
+        { label: 'Reload Interface', icon: 'refresh', act: () => location.reload() },
+        { label: 'Close', icon: 'w-close-sm', act: () => call('window.close').catch(() => {}) },
+      ],
+    },
+    {
+      id: 'help', label: 'Help',
+      items: [
+        { label: 'About Local Server 7', icon: 'info', act: showAbout },
+        { label: 'Check for Updates…', icon: 'update', act: () => checkForUpdates(true) },
+        { sep: true },
+        { label: 'GitHub Repository', icon: 'link', act: () => call('shell.openExternal', { url: REPO_URL }).catch(fail) },
+        { label: 'Report an Issue', icon: 'link', act: () => call('shell.openExternal', { url: REPO_URL + '/issues' }).catch(fail) },
+        { label: 'Olance AI', icon: 'globe', act: () => call('shell.openExternal', { url: 'https://www.olance.com.bd' }).catch(fail) },
+      ],
+    },
+  ]
+}
+
+let openDrop = null
+let openMenuId = null
+
+function closeDropdown () {
+  if (openDrop) { openDrop.remove(); openDrop = null }
+  openMenuId = null
+  for (const b of document.querySelectorAll('.menu-item.open')) b.classList.remove('open')
+}
+
+function openDropdown (btn, def) {
+  closeDropdown()
+  const drop = document.createElement('div')
+  drop.className = 'menu-drop'
+  drop.setAttribute('role', 'menu')
+  for (const it of def.items) {
+    if (it.sep) { const s = document.createElement('div'); s.className = 'sep'; drop.appendChild(s); continue }
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'mi' + (it.disabled ? ' disabled' : '')
+    b.innerHTML = `<span class="ic">${it.icon ? icon(it.icon) : ''}</span><span>${esc(it.label)}</span>`
+    b.addEventListener('click', () => { closeDropdown(); try { it.act && it.act() } catch (err) { fail(err) } })
+    drop.appendChild(b)
+  }
+  document.body.appendChild(drop)
+  const r = btn.getBoundingClientRect()
+  drop.style.left = Math.round(r.left) + 'px'
+  drop.style.top = Math.round(r.bottom + 1) + 'px'
+  const dr = drop.getBoundingClientRect()
+  if (dr.right > window.innerWidth - 4) drop.style.left = Math.max(4, window.innerWidth - dr.width - 4) + 'px'
+  openDrop = drop
+  openMenuId = def.id
+  btn.classList.add('open')
+}
+
+export function mountShell () {
+  mountSprite()
+
+  const tbLogo = $('#tb-logo')
+  tbLogo.innerHTML = icon('logo')
+  $('#btn-min').innerHTML = icon('w-min')
+  $('#btn-max').innerHTML = icon('w-max')
+  $('#btn-close').innerHTML = icon('w-close')
+  $('#brand-logo').innerHTML = icon('logo')
+
+  $('#btn-min').addEventListener('click', () => call('window.minimize').catch(() => {}))
+  $('#btn-max').addEventListener('click', () => call('window.maximize').catch(() => {}))
+  $('#btn-close').addEventListener('click', () => call('window.close').catch(() => {}))
+  $('#titlebar').addEventListener('dblclick', (e) => {
+    if (e.target.closest('button')) return
+    call('window.maximize').catch(() => {})
+  })
+
+  /* menubar */
+  const bar = $('#menubar')
+  const defs = menuDefs()
+  for (const def of defs) {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'menu-item'
+    btn.dataset.menu = def.id
+    btn.textContent = def.label
+    bar.appendChild(btn)
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation()
+      if (openMenuId === def.id) closeDropdown()
+      else openDropdown(btn, def)
+    })
+    btn.addEventListener('mouseenter', () => {
+      if (openMenuId && openMenuId !== def.id) openDropdown(btn, def)
+    })
+  }
+  document.addEventListener('mousedown', (e) => {
+    if (openDrop && !openDrop.contains(e.target) && !e.target.closest('.menu-item')) closeDropdown()
+  })
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDropdown() })
+  window.addEventListener('blur', closeDropdown)
+
+  renderTitlebar()
+  subscribe((evt) => { if (evt === 'boot' || evt === 'update' || evt === 'services') renderTitlebar() })
+}
+
+function renderTitlebar () {
+  const about = state.boot?.about
+  const versionEl = $('#tb-version')
+  if (versionEl && about) versionEl.textContent = 'v' + (about.version || '')
+  const extras = $('#tb-extras')
+  if (!extras) return
+  const info = state.update
+  const show = info && info.updateAvailable && info.latest
+  const existing = extras.querySelector('.tb-pill.update')
+  if (show && !existing) {
+    const pill = document.createElement('button')
+    pill.type = 'button'
+    pill.className = 'tb-pill update'
+    pill.title = `A newer version (v${info.latest}) is ready — click to install it`
+    pill.innerHTML = `${icon('update')}<span>Update v${esc(info.latest)}</span>`
+    pill.addEventListener('click', () => { window.dispatchEvent(new CustomEvent('ls7:show-update')) })
+    extras.appendChild(pill)
+  } else if (!show && existing) {
+    existing.remove()
+  }
+}
+
+/** Red strip under the title bar when the install is incomplete. */
+export function mountCatalogBanner () {
+  const frame = $('#win-frame')
+  const existing = $('#catalog-banner')
+  const missing = state.boot && state.boot.catalogOk === false
+  if (missing && !existing) {
+    const b = document.createElement('div')
+    b.id = 'catalog-banner'
+    b.className = 'incomplete-banner'
+    b.innerHTML = `${icon('warn')}<span>Installation incomplete — quick installs are disabled. Run the Local Server 7 setup again; your sites and databases are kept.</span>`
+    frame.insertBefore(b, $('#brandbar'))
+  } else if (!missing && existing) {
+    existing.remove()
+  }
+}

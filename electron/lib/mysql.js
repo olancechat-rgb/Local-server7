@@ -114,12 +114,14 @@ function safeDbName (name) {
 async function createDatabase (name, charset = 'utf8mb4') {
   const db = safeDbName(name)
   await sql(`CREATE DATABASE IF NOT EXISTS \`${db}\` CHARACTER SET ${charset} COLLATE ${charset}_unicode_ci`)
+  logger.info('mysql', `database ${db} created`)
   return { ok: true, database: db }
 }
 
 async function dropDatabase (name) {
   const db = safeDbName(name)
   await sql(`DROP DATABASE IF EXISTS \`${db}\``)
+  logger.info('mysql', `database ${db} dropped`)
   return { ok: true }
 }
 

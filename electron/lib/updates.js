@@ -218,8 +218,36 @@ function installScope () {
   return 'current'
 }
 
-function batchQuote (value) {
-  return '"' + String(value).replace(/"/g, '') + '"'
+const psQuote = (v) => "'" + String(v).replace(/'/g, "''") + "'"
+
+/**
+ * Text of the detached PowerShell helper that installs the update and brings
+ * the app back. Exported so it can be exercised without Electron.
+ */
+function helperScript ({ file, exe, root, target, flag }) {
+  return [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    'Start-Sleep -Seconds 2',
+    `$setup = ${psQuote(file)}`,
+    `$exe = ${psQuote(exe)}`,
+    `$root = ${psQuote(root)}`,
+    `$target = ${psQuote(target)}`,
+    `$flag = ${psQuote(flag)}`,
+    `$arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=' + $root + '" ' + $flag`,
+    'Start-Process -FilePath $setup -ArgumentList $arguments',
+    '$deadline = (Get-Date).AddMinutes(12)',
+    '$ok = $false',
+    'while ((Get-Date) -lt $deadline) {',
+    '  Start-Sleep -Milliseconds 700',
+    '  $v = ""',
+    '  try { $v = (Get-Item -LiteralPath $exe -ErrorAction Stop).VersionInfo.ProductVersion } catch { }',
+    '  if ($target -and $v -eq $target) { $ok = $true; break }',
+    '}',
+    'Start-Sleep -Seconds 1',
+    'if ($ok) { Remove-Item -LiteralPath $setup -Force }',
+    'Start-Process -FilePath $exe',
+    'Remove-Item -LiteralPath $PSCommandPath -Force'
+  ].join('\r\n') + '\r\n'
 }
 
 /**
@@ -250,27 +278,7 @@ function install ({ file, version } = {}) {
   const target = String(version || (memory.result && memory.result.latest) || '').replace(/^v/i, '')
   const helper = path.join(paths.usr, 'tmp', `apply-update-${Date.now()}.ps1`)
   fs.mkdirSync(path.dirname(helper), { recursive: true })
-  const ps = (v) => "'" + String(v).replace(/'/g, "''") + "'"
-  const script = [
-    "$ErrorActionPreference = 'SilentlyContinue'",
-    'Start-Sleep -Seconds 2',
-    `$setup = ${ps(file)}`,
-    `$exe = ${ps(exe)}`,
-    `$root = ${ps(root)}`,
-    `$target = ${ps(target)}`,
-    `$flag = ${ps(flag)}`,
-    `$arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=' + $root + '" ' + $flag`,
-    'Start-Process -FilePath $setup -ArgumentList $arguments',
-    '$deadline = (Get-Date).AddMinutes(12)',
-    'while ((Get-Date) -lt $deadline) {',
-    '  Start-Sleep -Milliseconds 700',
-    '  $v = ""',
-    '  try { $v = (Get-Item -LiteralPath $exe -ErrorAction Stop).VersionInfo.ProductVersion } catch { }',
-    '  if ($target -and $v -eq $target) { break }',
-    '}',
-    'Start-Sleep -Seconds 1',
-    'Start-Process -FilePath $exe'
-  ].join('\r\n') + '\r\n'
+  const script = helperScript({ file, exe, root, target, flag })
   fs.writeFileSync(helper, '\uFEFF' + script, 'utf8')
 
   logger.info('updates', `installing ${path.basename(file)} silently (${scope === 'all' ? 'all users' : 'current user'}, ${root})`)
@@ -282,4 +290,4 @@ function install ({ file, version } = {}) {
   return { ok: true, file, scope, root, target }
 }
 
-module.exports = { check, state, download, install, skip, compare, current, REPO, sha256FromNotes, pickAsset, installScope }
+module.exports = { check, state, download, install, skip, compare, current, REPO, sha256FromNotes, pickAsset, installScope, helperScript }

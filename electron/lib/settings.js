@@ -11,8 +11,8 @@ const DEFAULTS = {
     reduceMotion: false,
   },
   window: {
-    width: 1200,
-    height: 780,
+    width: 1440,
+    height: 810,
     x: null,
     y: null,
     maximized: false,

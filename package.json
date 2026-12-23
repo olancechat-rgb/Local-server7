@@ -1,7 +1,7 @@
 {
   "name": "localserver7",
   "productName": "Local Server 7",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "private": false,
   "description": "Local Server 7 - portable Windows local development environment (Apache, Nginx, MySQL, multi-PHP, Mailpit, one-click apps).",
   "author": {
@@ -11,8 +11,8 @@
   "license": "MIT",
   "main": "electron/main.js",
   "scripts": {
-    "build": "vite build",
-    "dev:ui": "vite",
+    "build": "node scripts/build-ui.mjs",
+    "dev:ui": "node scripts/serve-ui.mjs",
     "start": "npm run build && electron .",
     "shot": "npm run build && electron . --shot",
     "package": "node scripts/package-portable.mjs",
@@ -23,17 +23,8 @@
     "selfsigned": "^2.4.1"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.1.11",
-    "@types/react": "^18.3.18",
-    "@types/react-dom": "^18.3.5",
-    "@vitejs/plugin-react": "^4.3.4",
     "electron": "^33.3.1",
-    "rcedit": "^5.0.2",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "tailwindcss": "^4.1.11",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.7"
+    "rcedit": "^5.0.2"
   },
   "homepage": "https://www.olance.com.bd"
 }

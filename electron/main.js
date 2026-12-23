@@ -39,6 +39,19 @@ function windowBounds () {
   return bounds
 }
 
+// The classic silver interface is drawn on a 1672 x 941 design grid.
+// Scale the whole page like the reference image instead of reflowing it.
+const UI_DESIGN_WIDTH = 1672
+const UI_DESIGN_HEIGHT = 941
+function applyUiZoom () {
+  if (!win || win.isDestroyed()) return
+  try {
+    const [w, h] = win.getContentSize()
+    const z = Math.min(1.25, Math.max(0.5, Math.min(w / UI_DESIGN_WIDTH, h / UI_DESIGN_HEIGHT) - 0.0008))
+    win.webContents.setZoomFactor(Number(z.toFixed(4)))
+  } catch (err) { logger.warn('main', 'ui zoom: ' + err.message) }
+}
+
 function createWindow () {
   win = new BrowserWindow({
     ...windowBounds(),
@@ -47,7 +60,7 @@ function createWindow () {
     show: false,
     frame: false,
     titleBarStyle: 'hidden',
-    backgroundColor: settings.get('appearance.theme') === 'light' ? '#F4F5F7' : '#0A0D12',
+    backgroundColor: '#d4d7dd',
     icon: process.platform === 'win32'
       ? path.join(paths.resources, 'icons', 'app.ico')
       : path.join(paths.resources, 'icons', 'app.png'),
@@ -67,6 +80,8 @@ function createWindow () {
   } else {
     win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), { hash: SHOT_PAGE })
   }
+
+  win.webContents.on('did-finish-load', applyUiZoom)
 
   win.once('ready-to-show', () => {
     if (settings.get('window.maximized')) win.maximize()
@@ -121,7 +136,7 @@ function createWindow () {
     saveBounds()
   })
 
-  win.on('resize', saveBounds)
+  win.on('resize', () => { saveBounds(); applyUiZoom() })
   win.on('move', saveBounds)
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -222,7 +237,10 @@ services.on('progress', (p) => { if (win && !win.isDestroyed()) win.webContents.
 // Keep the taskbar entry, jump list and notifications grouped under this id
 app.setAppUserModelId('com.olance.localserver7')
 
-if (!app.requestSingleInstanceLock()) {
+// Scheduled screenshots (--shot) run beside a real installation: use a private profile
+if (SHOT) app.setPath('userData', path.join(paths.root, '.zwork', 'shot-profile'))
+
+if (!SHOT && !app.requestSingleInstanceLock()) {
   app.exit(0)
 } else {
   app.on('second-instance', () => { win?.show(); win?.focus() })

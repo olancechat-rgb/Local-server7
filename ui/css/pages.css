@@ -1,0 +1,59 @@
+/* ---------------------------------------------------------------------------
+   Module pages (first milestone: the Dashboard is live, the rest follow)
+   --------------------------------------------------------------------------- */
+
+.page { display: flex; flex-direction: column; gap: 13px; padding-bottom: 6px; }
+
+.page-stub {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 24px 26px 26px;
+  border: 1px solid #a4acb8;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #fbfcfd 0%, #eef0f3 8%, #e1e4e9 46%, #d7dbe2 100%);
+  box-shadow: inset 0 1px 0 #ffffff, inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 1px 1px rgba(30, 42, 64, 0.18);
+}
+.page-stub .stub-ico { width: 64px; height: 64px; flex: none; filter: drop-shadow(0 1px 2px rgba(30, 40, 60, 0.25)); }
+.page-stub .stub-ico svg { width: 100%; height: 100%; }
+.page-stub .stub-copy { flex: 1; min-width: 0; }
+.page-stub h2 { margin: 2px 0 6px; font-family: var(--font); font-size: 25px; font-weight: 700; color: #123b75; letter-spacing: -0.2px; }
+.page-stub p { margin: 0 0 8px; max-width: 720px; font-size: 16px; line-height: 1.5; color: #263140; }
+.page-stub .stub-list {
+  margin: 6px 0 10px;
+  padding: 0 0 0 2px;
+  list-style: none;
+  max-width: 720px;
+  font-size: 15px;
+  color: #2b3644;
+}
+.page-stub .stub-list li {
+  position: relative;
+  padding: 3px 0 3px 20px;
+  line-height: 1.45;
+}
+.page-stub .stub-list li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #6aa5ee 0%, #2a66c8 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.page-stub .stub-note {
+  display: block;
+  max-width: 720px;
+  margin-top: 10px;
+  padding: 8px 11px;
+  border: 1px solid #b9c2ce;
+  border-radius: 3px;
+  background: #f4f6f8;
+  box-shadow: inset 0 1px 0 #ffffff;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #465060;
+}
+.page-stub .stub-actions { margin-top: 14px; display: flex; gap: 8px; }

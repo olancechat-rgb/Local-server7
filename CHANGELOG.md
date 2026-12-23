@@ -1,6 +1,39 @@
 # Changelog
 
+## 0.4.0 - 2026-12-24
+
+### Changed
+- New "Developer Control Center" interface: classic silver Windows desktop look built with
+  plain HTML, CSS and ES modules (no React, Tailwind, Vite or CDN). Every icon, logo and
+  gradient is a local SVG file, so the UI renders fully offline
+- Dashboard prototype: live System Status cards (Web Server, MySQL, PHP Engine, Node.js,
+  Python, Redis) with Start / Stop / Restart pills and right-click menus, Quick Apps
+  Auto-Installer tiles, Development Tools launcher tiles with real detection, System
+  Monitor gauges (CPU, RAM, Disk, Network), Activity Log fed by the app log, and Quick
+  Actions (Start All, Stop All, Restart All, Manage Services)
+- Menus (File, Services, Tools, AI Assistant, Window, Help) and toolbar actions are wired to
+  the existing engine: web root, config, logs, terminal, Port Doctor, hosts file, database
+  backup, HTTPS certificates, update check, About
+- Window opens at 1440 x 810; the page is scaled to the 1672 x 941 design grid so every
+  window size keeps the reference proportions
+- Other sidebar pages are placeholders until the Dashboard design is approved
+
+### Added
+- System stats include disk usage and network rate
+- Dev tool detection (Git, Composer, Docker, VS Code, Postman, MongoDB, PostgreSQL)
+- `npm run build` now copies `ui/` to `dist/` and fails if any remote asset is referenced
+
+### Removed
+- React / Tailwind / Vite front-end and its build dependencies
+
 All notable changes to Local Server 7. The version follows `package.json`.
+
+## 0.3.5 - 2026-12-18
+
+### Changed
+- Self-update helper: once the new version is in place it removes the downloaded setup from
+  the update cache and deletes its own script; the helper text is a testable function (`helperScript`)
+- Release notes for 0.3.4 described the fixed relaunch; 0.3.5 is the first build delivered through it
 
 ## 0.3.4 - 2026-12-18
 

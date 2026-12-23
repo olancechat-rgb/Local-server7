@@ -6,6 +6,7 @@
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { spawn, execFileSync } = require('child_process')
 const { shell } = require('electron')
 
 const { paths, ensureDirs, toPosix } = require('./lib/paths')
@@ -109,6 +110,55 @@ async function openTerminal (cwd) {
   child.unref()
   logger.info('terminal', `opened at ${dir}`)
   return { ok: true, cwd: dir }
+}
+
+/* ------------------------------------------------- external developer tools */
+/**
+ * Git, Composer, Docker, VS Code, Postman, MongoDB and PostgreSQL are not
+ * installed by Local Server 7 — they may or may not be on the machine. The
+ * dashboard tiles report what is actually there and launch it.
+ */
+function whereExe (name) {
+  try {
+    const out = execFileSync('where', [name], { encoding: 'utf8', timeout: 3000, windowsHide: true })
+    return String(out).split(/\r?\n/).map((s) => s.trim()).find(Boolean) || null
+  } catch { return null }
+}
+
+function devtoolTargets () {
+  const pf = process.env.ProgramFiles || 'C:\\Program Files'
+  const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)'
+  const local = process.env.LOCALAPPDATA || ''
+  return {
+    git: { exes: ['git'], files: [] },
+    composer: { exes: ['composer'], files: [] },
+    docker: { exes: ['docker'], files: [path.join(pf, 'Docker', 'Docker', 'Docker Desktop.exe')] },
+    vscode: {
+      exes: ['code'],
+      files: [
+        path.join(local, 'Programs', 'Microsoft VS Code', 'Code.exe'),
+        path.join(pf, 'Microsoft VS Code', 'Code.exe'),
+        path.join(pf86, 'Microsoft VS Code', 'Code.exe'),
+      ],
+    },
+    postman: { exes: [], files: [path.join(local, 'Postman', 'Postman.exe')] },
+    mongodb: { exes: ['mongosh', 'mongod'], files: [] },
+    postgresql: { exes: ['psql'], files: [] },
+  }
+}
+
+function detectDevTools () {
+  const out = {}
+  for (const [id, t] of Object.entries(devtoolTargets())) {
+    let found = null
+    for (const f of t.files) { try { if (f && fs.existsSync(f)) { found = f; break } } catch { /* keep looking */ } }
+    if (!found) for (const exe of t.exes) { const hit = whereExe(exe); if (hit) { found = hit; break } }
+    if (!found && id === 'composer') {
+      try { const phar = toolkit.composerPhar(); if (phar && fs.existsSync(phar)) found = phar } catch { /* none */ }
+    }
+    out[id] = { found: !!found, path: found }
+  }
+  return out
 }
 
 const handlers = {
@@ -217,6 +267,32 @@ const handlers = {
     onProgress: (p) => services.emit('progress', { app: 'toolkit', tool: id, ...p }),
   }),
   'tools.state': async ({ id }) => toolkit.detail(id),
+  'devtools.detect': async () => detectDevTools(),
+  'devtools.launch': async ({ id } = {}) => {
+    const hit = (detectDevTools())[id]
+    if (!hit || !hit.found) return { ok: false, found: false, id }
+    const root = sitesLib.webRoot()
+    const start = (exe, args = []) => {
+      const child = spawn(exe, args, { detached: true, stdio: 'ignore', cwd: root })
+      child.unref()
+    }
+    if (id === 'vscode') {
+      start(hit.path, [root])
+      logger.info('devtools', `opened VS Code (${hit.path})`)
+      return { ok: true, found: true, path: hit.path }
+    }
+    if (id === 'postman' || (id === 'docker' && /Docker Desktop\.exe$/i.test(hit.path))) {
+      start(hit.path)
+      logger.info('devtools', `opened ${id} (${hit.path})`)
+      return { ok: true, found: true, path: hit.path }
+    }
+    if (id === 'git' || id === 'composer' || id === 'docker') {
+      openTerminal(root).catch(() => {})
+      logger.info('devtools', `terminal opened for ${id} (${hit.path})`)
+      return { ok: true, found: true, path: hit.path, terminal: true }
+    }
+    return { ok: true, found: true, path: hit.path }
+  },
   'updates.state': async () => updates.state(),
   'updates.check': async ({ force } = {}) => updates.check({ force: !!force }),
   'updates.skip': async ({ version }) => updates.skip(version),
