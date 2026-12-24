@@ -17,6 +17,7 @@ const hosts = require('./hosts')
 const discovery = require('./discovery')
 const services = require('./services')
 const logger = require('./logger')
+const projectdb = require('./projectdb')
 
 const store = new Store(paths.sitesFile, { sites: {} })
 
@@ -92,6 +93,7 @@ function list () {
     const site = siteObject(record)
     if (!site.exists) continue
     seen.add(name.toLowerCase())
+    site.db = projectdb.detectSiteDb(site.dir)
     out.push(site)
   }
 
@@ -102,6 +104,7 @@ function list () {
     if (dirName.startsWith('.') || dirName.startsWith('__') || dirName === 'node_modules') continue
     const site = siteObject({ name: key, dir: path.join(webRoot(), dirName), domain: `${key}.${tld}`, discovered: true })
     if (!site.exists) continue
+    site.db = projectdb.detectSiteDb(site.dir)
     out.push(site)
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))

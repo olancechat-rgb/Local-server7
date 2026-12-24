@@ -7,49 +7,59 @@
  * sites, databases, terminal, Git, quick installs, updates) belongs to the
  * Free plan and is never locked by this module.
  *
- * Premium is how the product grows: advanced AI, automation, productivity and
- * business features. The plan catalogue and the feature lists below are the
- * shipped Free defaults; once the cloud licence server and Super Admin panel
- * go live, a signed entitlement token will override `plan` here — nothing in
- * this file ever disables a core feature.
+ * Premium is $19 / YEAR (never monthly) — the price from the revised product
+ * brief. It adds advanced AI, deployment tools, automation, productivity and
+ * business features on top of Free. The plan catalogue and the feature lists
+ * below are the shipped defaults; once the cloud licence server and Super
+ * Admin panel go live, a signed entitlement token will override `plan` here —
+ * nothing in this file ever disables a core feature.
  */
 const os = require('os')
 const settings = require('./settings')
 
 const FREE_FEATURES = [
-  'Local server management (Apache / Nginx, start / stop / restart)',
-  'PHP versions, extensions and php.ini',
-  'MySQL databases, backups and restore',
-  'Sites, local domains and HTTPS',
-  'Quick Apps and Framework Installer',
-  'Terminal, Git and developer tools',
-  'phpMyAdmin database manager',
-  'AI Assistant with your own API key',
-  'Standard software updates',
-  'Community documentation',
+  'Local Apache / Nginx web server',
+  'MySQL / MariaDB databases',
+  'PHP version management, extensions & php.ini',
+  'Local websites, domains & HTTPS',
+  'Node.js & Python runtimes',
+  'Local database management & phpMyAdmin',
+  'Project management & virtual hosts',
+  'Terminal, Git & essential developer tools',
+  'Basic framework installation (Quick Apps)',
+  'Basic local backup',
+  'Standard notifications',
+  'Software updates',
 ]
 
 const PREMIUM_FEATURES = [
   'Everything in Free, always',
-  'Advanced AI Assistant',
-  'AI Troubleshooting & Repair',
-  'AI System Automation',
-  'Advanced Project Management',
-  'Advanced Backup Management',
-  'Advanced Runtime Management',
+  'Advanced AI Coding Assistant',
+  'AI-powered development support',
   'Advanced Framework Installer',
-  'Premium developer utilities',
-  'Business usage rights',
-  'Multi-PC licence (plan-defined device limit)',
-  'Priority support',
-  'Premium extensions',
-  'Advanced cloud features',
+  'Advanced project management',
+  'FTP / FTPS / SFTP deployment tools',
+  'Advanced file synchronization',
+  'Advanced backup & restore',
+  'Advanced database migration',
+  'Multiple deployment profiles',
+  'Advanced development automation',
+  'Advanced developer utilities & templates',
+  'Advanced productivity tools',
+  'Premium support',
 ]
 
 /** Features reserved for Premium once the cloud entitlement system is live.
  *  They are announced on the Premium page; none of them exists as a locked
  *  button in this build. */
-const PREMIUM_ONLY = ['ai-troubleshoot', 'ai-repair', 'ai-automation', 'advanced-projects', 'advanced-backup', 'advanced-runtimes', 'premium-utilities', 'cloud-features']
+const PREMIUM_ONLY = [
+  'ai-troubleshoot', 'ai-repair', 'ai-automation', 'advanced-projects', 'advanced-backup',
+  'advanced-runtimes', 'premium-utilities', 'cloud-features', 'deployment-profiles',
+  'advanced-sync', 'db-migration', 'premium-templates',
+]
+
+const PREMIUM_PRICE = 19
+const PREMIUM_PERIOD = 'year'
 
 function plans () {
   return [
@@ -67,12 +77,12 @@ function plans () {
     },
     {
       id: 'premium',
-      name: 'Premium Business',
-      price: 19,
+      name: 'Premium',
+      price: PREMIUM_PRICE,
       currency: 'USD',
-      period: 'month',
-      tagline: '$19 / month (proposed)',
-      summary: 'Advanced AI, automation, productivity and business features for professional and team use.',
+      period: PREMIUM_PERIOD,
+      tagline: `Only $${PREMIUM_PRICE} / Year`,
+      summary: 'Advanced AI, deployment tools, automation and productivity features for professional developers.',
       features: PREMIUM_FEATURES,
       cta: 'Upgrade to Premium',
       available: false,
@@ -100,9 +110,10 @@ function state () {
       tail: null,
       verification: 'cloud',
       serverConfigured: !!settings.get('premium.licenseServer', ''),
+      offlineGraceDays: 7,
     },
     devices: {
-      limit: 1,
+      limit: 2,
       used: 1,
       thisDevice: os.hostname(),
     },
@@ -117,7 +128,7 @@ function state () {
     premiumFeatures: PREMIUM_FEATURES,
     policy: {
       headline: 'Free stays fully usable — forever',
-      text: 'Localhost, PHP, MySQL, sites, databases, terminal, Git and every other core development tool stay free and unrestricted. Premium adds advanced AI, automation, productivity and business features on top — it never takes core features away.',
+      text: 'Localhost, PHP, MySQL, sites, databases, terminal, Git and every other core development tool stay free and unrestricted. Premium adds advanced AI, deployment tools, automation, productivity and business features on top — it never takes core features away.',
     },
     checkedAt: Date.now(),
   }
@@ -129,4 +140,4 @@ function can (featureId) {
   return false
 }
 
-module.exports = { state, plans, can, FREE_FEATURES, PREMIUM_FEATURES, PREMIUM_ONLY }
+module.exports = { state, plans, can, FREE_FEATURES, PREMIUM_FEATURES, PREMIUM_ONLY, PREMIUM_PRICE, PREMIUM_PERIOD }

@@ -18,20 +18,22 @@ let root = null
 let p = null
 
 const COMPARE = [
-  ['Local servers — Apache & Nginx', true, true],
+  ['Local Apache & Nginx web server', true, true],
   ['PHP versions, extensions & php.ini', true, true],
-  ['MySQL databases, backup & restore', true, true],
+  ['MySQL / MariaDB databases, backup & restore', true, true],
   ['Sites, local domains & HTTPS', true, true],
-  ['Quick Apps & Framework Installer', true, true],
-  ['Terminal, Git & developer tools', true, true],
+  ['Node.js & Python runtimes', true, true],
+  ['Quick Apps & basic framework install', true, true],
+  ['Terminal, Git & essential developer tools', true, true],
   ['phpMyAdmin database manager', true, true],
   ['AI Assistant with your own API key', true, true],
-  ['Standard software updates', true, true],
-  ['Advanced AI Assistant', false, 'planned'],
-  ['AI Troubleshooting, Repair & System Automation', false, 'planned'],
-  ['Advanced project, backup & runtime management', false, 'planned'],
-  ['Premium developer utilities & extensions', false, 'planned'],
-  ['Business usage rights, multi-PC licence & priority support', false, 'planned'],
+  ['Standard notifications & software updates', true, true],
+  ['Advanced AI Coding Assistant & AI development support', false, 'planned'],
+  ['Advanced Framework Installer & project management', false, 'planned'],
+  ['FTP / FTPS / SFTP deployment tools & multiple deployment profiles', false, 'planned'],
+  ['Advanced file synchronization, backup & restore', false, 'planned'],
+  ['Advanced database migration & developer utilities', false, 'planned'],
+  ['Premium templates, productivity tools & priority support', false, 'planned'],
 ]
 
 function urls () {
@@ -80,7 +82,7 @@ function render () {
     ${pageTop({
       ico: 'star',
       title: 'Premium Membership',
-      sub: 'Local Server 7 is free to start. Core local development stays free for everyone — Premium is how the product grows with advanced AI, automation, productivity and business features.',
+      sub: 'Local Server 7 is free to start. Core local development stays free for everyone — Premium is $19 / Year and adds advanced AI, deployment tools, automation and productivity features.',
       actions: `${btn('Connect Your Account', { act: 'account', ico: 'globe' })}${btn('Upgrade to Premium', { act: 'upgrade', ico: 'star', kind: 'primary', sm: false })}`,
     })}
     <div class="stack">
@@ -90,7 +92,7 @@ function render () {
       </div>
       ${!p
         ? card({ ico: 'star', title: 'Membership plans', body: emptyBox('refresh', 'Loading plans…', '') })
-        : card({ ico: 'star', title: 'Membership plans', right: `<span class="h-sub">Free forever · Premium Business $19 / month (proposed)</span>`, body: `<div class="plan-grid">${planCards()}</div>` })}
+        : card({ ico: 'star', title: 'Membership plans', right: `<span class="h-sub">Free forever · Premium $19 / Year (proposed)</span>`, body: `<div class="plan-grid">${planCards()}</div>` })}
       <div class="grid-2">
         ${card({
           ico: 'shield',
@@ -99,7 +101,7 @@ function render () {
               <dt>Current plan</dt><dd>${esc((p && p.planName) || 'Free')} ${pill('Active', 'ok')}</dd>
               <dt>Billing</dt><dd>${esc((p && p.billing) || 'Free forever')} — no account or subscription needed</dd>
               <dt>Licence</dt><dd>Not activated</dd>
-              <dt>Device limit</dt><dd>${esc(String(devices.limit))} PC (this PC: ${esc(devices.thisDevice || '—')})</dd>
+              <dt>Device limit</dt><dd>${esc(String(devices.limit))} PCs (this PC: ${esc(devices.thisDevice || '—')})</dd>
               <dt>Account</dt><dd>Not connected</dd>
               <dt>Cloud services</dt><dd>Licence server · account portal · payments — <b>not live yet</b></dd>
             </dl>
@@ -139,7 +141,7 @@ function render () {
         title: 'Free vs Premium',
         right: `<span class="h-sub">core features are never locked</span>`,
         flush: true,
-        body: `<div class="tbl-wrap"><table class="tbl cmp-tbl"><thead><tr><th>Feature</th><th style="width:150px">Free</th><th style="width:190px">Premium Business</th></tr></thead><tbody>${compareRows}</tbody></table></div>`,
+        body: `<div class="tbl-wrap"><table class="tbl cmp-tbl"><thead><tr><th>Feature</th><th style="width:150px">Free</th><th style="width:190px">Premium</th></tr></thead><tbody>${compareRows}</tbody></table></div>`,
       })}
       ${note('info', 'Plans, prices and feature lists are managed centrally from the Local Server 7 Cloud Super Admin once it is live. This build ships the Free-first defaults: <b>everything already in Local Server 7 is Free</b>, and the Premium list only names capabilities that do not exist yet.')}
     </div>`

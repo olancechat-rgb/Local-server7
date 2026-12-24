@@ -1,24 +1,28 @@
 # Architecture
 
-Local Server 7 is an Electron app: a Chromium renderer (React + Tailwind) and a Node main process
-that owns every child server process. There is no backend service, no database of its own and no
-registry footprint — the portable folder is the whole state.
+Local Server 7 is an Electron 33 desktop app for Windows: a Chromium renderer written in plain
+HTML/CSS/ES modules (`ui/` → copied to `dist/` by `scripts/build-ui.mjs`) and a Node main process
+that owns every child server process and every local file it manages. There is no backend service,
+no database of its own and no registry footprint — the portable folder is the whole state.
 
 ```
-┌─────────────────────────────── renderer (Chromium) ───────────────────────────────┐
-│ src/App.tsx  hash router → Dashboard · Sites · Quick Apps · Versions · Tools · Logs │
-│               Settings · Login                                                      │
-│ src/lib/api.ts  window.ls7.invoke(method, args)  +  state/log/progress events       │
-└──────────────────────────────────────┬─────────────────────────────────────────────┘
-                       contextBridge   │  IPC  ls7:invoke / ls7:state / ls7:log
-┌──────────────────────────────────────┴─────────────────────────────────────────────┐
-│ electron/main.js      window, tray, single instance, screenshot harness             │
-│ electron/api.js       one dispatch table: method → engine module                    │
-│ electron/lib/…        supervisor, configs, discovery, sites, mysql, hosts, certs,    │
-│                       versions, apps, php, auth, ports, stats, net, store, logger   │
-└──────────────────────────────────────┬─────────────────────────────────────────────┘
-                                       │ spawn / taskkill / netstat / PowerShell
-        httpd.exe · nginx.exe · php-cgi.exe · mysqld.exe · mailpit.exe
+┌──────────────────────────── renderer (Chromium, vanilla ES modules) ───────────────────────────┐
+│ ui/index.html · ui/js/app.js   hash router → dashboard · sites · quick-apps · frameworks ·      │
+│   databases · tools · terminal · git · ai · php · node · python · languages · performance ·     │
+│   security · settings · about · updates · premium                                               │
+│ ui/js/pages/*.js  one module per page      ui/js/ui-kit.js · dialogs.js · toast.js · actions.js│
+│ ui/js/bridge.js  call(method, args) → window.ls7.invoke + on(event) for state/log/progress      │
+└──────────────────────────────────────────────┬──────────────────────────────────────────────────┘
+                         contextBridge  │  IPC  ls7:invoke / ls7:event
+┌──────────────────────────────────────────────┴──────────────────────────────────────────────────┐
+│ electron/main.js   window, tray, single instance, screenshot harness                              │
+│ electron/api.js    one dispatch table: method → engine module                                     │
+│ electron/lib/…     services (supervisor), mysql, dbengines, projectdb, deployguard, sites,       │
+│                    hosts, certs, configs, discovery, php, phpmyadmin, versions, apps, premium,   │
+│                    updates, ports, stats, developer, logger, store, paths                        │
+└──────────────────────────────────────────────┬──────────────────────────────────────────────────┘
+                                               │ spawn / taskkill / netstat / PowerShell
+              httpd.exe · nginx.exe · php-cgi.exe · mysqld.exe · mailpit.exe
 ```
 
 ## Process model
@@ -30,46 +34,143 @@ registry footprint — the portable folder is the whole state.
 - **Ownership, not adoption.** A port that is already taken is never silently used. `services.start`
   checks the listener (`netstat -ano` + `tasklist`), and:
   - the pid belongs to a child we spawned, or to a pid we recorded in `usr/state.json`
-    **and** its image is the exact runtime we are configured to use → it is **adopted**
-    (`· adopted` in the UI, the process survives an app restart);
+    **and** its image is the exact runtime we are configured to use → it is **adopted** (the process
+    survives an app restart);
   - anything else → `PORT_FOREIGN` with the owning executable and a Port Doctor hint. The UI shows
     Start + the error, never a fake “LIVE”.
-- **Stop is guarded the same way.** `services.stop` only kills processes this app started
-  (children, adopted pids, remembered pids); a foreign `mysqld` on the configured port is left alone.
+- **Stop is guarded the same way.** `services.stop` only kills processes this app started; a foreign
+  `mysqld` on the configured port is left alone.
 - **Crash recovery.** `usr/state.json` remembers service pids; `app.bootstrap` calls
-  `services.reconcile()` and re-adopts whatever is still listening, so a hard kill of the app does
-  not leave a stack that the UI thinks is stopped.
+  `services.reconcile()` and re-adopts whatever is still listening.
+- **Runtimes are adopted, never named.** `discovery.js` finds PHP / MySQL-family / Apache / Nginx /
+  Mailpit / Node / Python builds in `bin/` and in standard folders on the PC. Whatever stack a
+  build originally came from is internal only: the UI shows **Bundled**, **Detected** or
+  **Custom folder**, and displayed paths mask foreign vendor folder names (`…\bin\php\…`).
 
 ## Web server matrix
 
 | Web server | PHP mode | When |
 | --- | --- | --- |
 | Apache | `mod_php` (`SetHandler application/x-httpd-php`) | the selected PHP build is thread-safe and ships `php8apache2_4.dll` |
-| Apache | FastCGI via `php-cgi` | no module available (not the preferred path on Windows, see below) |
+| Apache | FastCGI via `php-cgi` | no module available |
 | Nginx | `php-cgi` on `ports.phpFcgi` | Nginx is the active server |
 
-**Why mod_php on Windows.** This Apache build's `mod_proxy_fcgi` rewrites the script filename with a
-leading slash (`/D:/…`), so `php-cgi` answers 404; `ProxyFCGISetEnvIf` does not repair it. `mod_php`
-with a thread-safe build serves correctly and is the default. Nginx's `fastcgi_params` path handling
-is fine, so any PHP build works there.
+Selecting a non-thread-safe build while Apache is active is refused with an explanation
+(`runtimes.select`) instead of silently serving a different version.
 
-Selecting a non-thread-safe build while Apache is active is **refused** with an explanation
-(`runtimes.select`), because the alternative — quietly serving a different PHP version than the one
-shown in the switcher — is worse than an error.
+## Local environment vs Live server environment
+
+One workspace, two strictly separated worlds. The **Local** side never talks to a live server; the
+**Live** side (deployment module) never writes a local file unless the user explicitly pulls. This
+is the product rule of the revised architecture: Local Server 7 is a complete Windows developer
+workspace from local development to live deployment — without ever letting the two mix by accident.
+
+1. **Separate modules, separate settings, separate credentials.** Local database / PHP / site tools
+   and live deployment tools live in different engine modules. A local tool never reads a live
+   credential; a deployment touches the live server only through the connection the user picked for
+   that deployment.
+2. **No automatic upload.** Anything sent to a live server goes through a preview first (file list,
+   excluded files, protected files, changed files) and starts only after explicit confirmation.
+3. **Local secrets are protected by default.** `.env`, SSH/private keys and token files are always
+   excluded from any upload (see *Deployment Environment Protection*).
+4. **Localhost stays local.** Local services bind loopback unless LAN access is explicitly enabled;
+   a live host is never written by a local service.
+5. **Local backup first, rollback last.** A deployment creates a local backup and records its
+   history so a push can be undone.
+
+### Architecture principle 1 — Local Database Engine Isolation
+
+`electron/lib/dbengines.js` is the registry of local database engines. Every engine has its own
+data folder, its own port setting, its own config file and its own service state — changing or
+removing one engine can never touch another engine's data.
+
+| Engine | Data folder | Port setting | Config | Managed by supervisor |
+| --- | --- | --- | --- | --- |
+| MySQL | `data/mysql` | `ports.mysql` (3306) | `etc/my.ini` | yes |
+| MariaDB | `data/mariadb` | MySQL-family slot (`ports.mysql`) | `etc/my.ini` | isolated data dir — MySQL and MariaDB never share a folder; only one MySQL-family server runs at a time |
+| PostgreSQL | `data/postgresql` | `ports.postgres` (5432) | `etc/postgresql/` | detected (engine manager: next phase) |
+| SQLite | `data/sqlite` | none (file database) | — | via PHP's SQLite driver |
+| MongoDB | `data/mongodb` | `ports.mongodb` (27017) | — | detected (engine manager: next phase) |
+
+`discovery.mysqlFamily(rt)` asks the binary itself (`mysqld --version`) whether a build is MySQL or
+MariaDB; `services.startMysql()` picks `data/mariadb` or `data/mysql` from that answer and writes
+the chosen `datadir` into the generated `my.ini`. Switching the build therefore switches engine
+and data folder together and never opens MySQL data with MariaDB (or the reverse).
+
+The **Database Wizard** (Databases & Backup → Database Wizard) lists every engine with its real
+detection state and isolation details. MySQL / MariaDB are fully managed (start, create database,
+phpMyAdmin); PostgreSQL, SQLite and MongoDB are reported truthfully as *installed*, *available* or
+*not installed* — never as a fake server.
+
+### Architecture principle 2 — Project-to-Database Mapping
+
+`electron/lib/projectdb.js` reads the database connection a local project is actually configured
+with and returns structured mapping data:
+
+- `.env` (Laravel / Node / generic): `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`,
+  `DB_USERNAME`, presence of `DB_PASSWORD`; `DATABASE_URL` / `DB_URL` URLs
+  (`mysql://`, `postgresql://`, `sqlite:`, `mongodb://`); `.env.example` is reported as
+  *example only*;
+- `wp-config.php` (`DB_NAME`, `DB_USER`, `DB_HOST`, `DB_PASSWORD` presence);
+- CodeIgniter `app/Config/Database.php` / `application/config/database.php`;
+- Joomla `configuration.php`;
+- SQLite files (`database/database.sqlite`, `*.sqlite`, `*.db`).
+
+The result never contains a password — only `hasPassword`. `sites.list()` attaches `db` to every
+project, so:
+
+- **Sites & Projects** shows `DB: MySQL · atlas` under each project name and the full mapping in
+  Project settings (engine, database, host:port, user, config file, example flag, `remote host`
+  tag).
+- **Databases & Backup → Project → database mapping** lists every mapped project with status:
+  *On this server*, *Not created yet*, *Different port*, *Remote host*, *Example only*,
+  *Local file*.
+
+### Architecture principle 3 — Deployment Environment Protection
+
+`electron/lib/deployguard.js` is the single source of truth for what may leave the PC. Any future
+upload path must ask it for a plan instead of walking a folder itself.
+
+- **Protected (always excluded — a profile cannot include them):** `.env`, `.env.*` (except
+  `.env.example` / `.sample` / `.dist` / `.template`), `.ssh/`, `id_rsa*` / `id_ed25519*` / `id_ecdsa*`
+  / `id_dsa*`, `*.pem`, `*.key`, `*.ppk`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `.htpasswd`,
+  `.npmrc`, `auth.json`.
+- **Excluded by default (a profile may opt in):** `.git/`, `.svn/`, `.hg/`, `node_modules/`,
+  `.idea/`, `.vscode/`, `.cache/`, `*.log`, `*.tmp`, `*.bak`-style temp files, `Thumbs.db`,
+  `.DS_Store`, plus development caches (`storage/logs`, `storage/framework/*`, `bootstrap/cache`,
+  `var/cache`, `var/log`, `runtime/*`).
+- **Large folders flagged for the profile decision:** `vendor/`, `dist/`, `build/`, `public/build/`,
+  `out/`, `.next/`.
+- **Preflight** (`deploy.guard` → `deployguard.preflight(dir)`) is bounded (file count + time) and
+  returns uploadable count/bytes, excluded count + sample, protected file list with reasons, large
+  folders, and warnings:
+  - `.env` looks like a **production configuration** (`APP_ENV=production` …) — it is protected and
+    will never be uploaded;
+  - `.env` points at a **remote database host** — local changes would touch a live database.
+- **UI:** Sites & Projects → Project settings → **Deployment safety…** shows the preflight report
+  (never uploads anything). It is available today, before the deployment engine, so the rule is
+  visible and testable.
+
+### Live server file transfer & deployment (next phase)
+
+The revised brief's Module B/C — FTP / FTPS / SFTP connections, remote file manager, upload /
+download queue, deployment profiles, preview, file sync with conflict detection, history and
+rollback, optional database migration — will be built as a separate `electron/lib/deploy.js` +
+`ui/js/pages/deploy.js` module on top of these three foundations. Nothing in the Local side will
+import it, and it will consume `deployguard.preflight()` for every upload.
 
 ## Configuration generation
 
 `electron/lib/configs.js` writes the whole server config from settings + sites, every time:
 
 - `httpd.conf` — `Listen` per port, module block, `DocumentRoot`, include of `sites-enabled/*.conf`,
-  SSL global directives (`SSLSessionCache` must stay outside `<VirtualHost>`), mod_php or FastCGI
-  block, per-site logs into `usr/logs`.
+  SSL global directives, mod_php or FastCGI block, per-site logs into `usr/logs`.
 - `sites-enabled/<name>.conf` — `<VirtualHost *:port>` with `ServerName`, `ServerAlias www.*`,
-  `DocumentRoot`, `Directory` options, optional `<VirtualHost *:https>` with the shared certificate.
+  `DocumentRoot`, `Directory` options, optional HTTPS vhost with the shared certificate.
 - `nginx.conf` + `sites-enabled/*.conf` + `php-location.conf` — `fastcgi_pass 127.0.0.1:<phpFcgi>`.
-- `my.ini` — version aware: `innodb_redo_log_capacity` on 8.0.30+/9.x, `innodb_log_file_size` before
-  that, `lc-messages-dir` only when the English errmsg files exist, no `skip-name-resolve`
-  (`root@127.0.0.1` needs name resolution).
+- `my.ini` — version aware: `innodb_redo_log_capacity` on 8.0.30+/9.x, `innodb_log_file_size` before,
+  `lc-messages-dir` only when the English errmsg files exist, `datadir` from the engine's isolated
+  folder (see principle 1).
 
 Everything is regenerated from `usr/config.json` + `usr/sites.json`, so the files are output, never
 hand-edited state. “Reload” re-runs the generator and restarts only the web server.
@@ -78,65 +179,57 @@ hand-edited state. “Reload” re-runs the generator and restarts only the web 
 
 | File | Owner | Purpose |
 | --- | --- | --- |
-| `usr/config.json` | `lib/store.js` | settings tree (appearance, ports, runtimes, startup, php, mysql, auth, updates) |
+| `usr/config.json` | `lib/store.js` | settings tree (appearance, ports, runtimes, startup, php, mysql, updates, premium) |
 | `usr/sites.json` | `lib/sites.js` | site records: name, domain, framework, php, ssl, aliases |
-| `usr/state.json` | `lib/services.js` | pids of services started by this app (adoption after a crash) |
+| `usr/state.json` | `lib/services.js` | pids of services started by this app |
 | `usr/hosts.map` | `lib/hosts.js` | hosts entries this app wrote, so they can be removed again |
-| `usr/session.bin` | `lib/auth.js` | AES-256-GCM, machine-bound login/trial token |
+| `usr/ai.json` | `lib/ai.js` (via api) | AI provider + key, stored only on this PC |
+| `usr/backups/` | `api.js` / `lib/mysql.js` | config backups, database dumps |
+| `data/mysql`, `data/mariadb`, `data/postgresql`, `data/sqlite`, `data/mongodb` | `lib/dbengines.js` | one isolated data folder per database engine |
 | `usr/cache/` | `lib/net.js` | downloaded archives and extraction scratch space |
 
-`store.js` merges defaults deeply, strips a UTF-8 BOM (PowerShell writes one) and writes atomically
-(`.tmp` + rename), so a crash mid-write cannot corrupt the settings.
+`store.js` merges defaults deeply, strips a UTF-8 BOM and writes atomically (`.tmp` + rename), so a
+crash mid-write cannot corrupt the settings.
 
 ## Security
 
-- `contextIsolation: true`, `nodeIntegration: false`, `sandbox` on the renderer; the only surface is
-  `window.ls7` (`invoke`, `on`, window controls) exposed by `preload.js`.
-- A strict CSP is set in `index.html`; the renderer loads only local files (no remote code).
-- Elevation is used for exactly two things — writing `C:\Windows\System32\drivers\etc\hosts` and
-  adding the local certificate to the Windows trust store. Both run a generated `.ps1` through
-  `Start-Process -Verb RunAs`, and a 45 s cooldown prevents UAC prompt storms.
-- Passwords typed in the UI go to `mysql.exe --defaults-file` style invocations via environment,
-  never into a command line that would land in the logs.
+- `contextIsolation: true`, `nodeIntegration: false`, `sandbox: false`, `spellcheck: false`; the
+  only renderer surface is `window.ls7` (`invoke`, `on`, window controls) exposed by `preload.js`.
+- A strict CSP is set in `index.html`; the renderer loads only local files (no remote scripts,
+  styles, fonts or images — `scripts/build-ui.mjs` checks this on every build).
+- Elevation is used for exactly two things — writing the Windows hosts file and trusting the local
+  certificate. Both run a generated `.ps1` through `Start-Process -Verb RunAs` with a cooldown.
+- Database root credentials stay in `usr/config.json` on this PC; they are passed to MySQL client
+  tools through the generated config / process arguments, never printed into logs.
+- Secrets detected in projects (`.env`, keys, token files) are never read into UI payloads — only
+  their names and reasons.
 
-## Licensing (spec §5)
+## Licensing & Premium
 
-`lib/auth.js` is complete: login against the Olance REST endpoint, 14-day trial, AES-256-GCM token
-bound to the machine, 7-day offline grace. It is **off by default** for development:
+- `electron/lib/premium.js` holds the plan catalogue: **Free** ($0 forever — every core local
+  feature) and **Premium** (**$19 / Year**, proposed — never monthly). It ships the Free plan as
+  the default; `can(featureId)` only knows future Premium-only ids, nothing current is locked.
+- The Premium page shows the policy, plan cards, membership status, Free vs Premium comparison and
+  upgrade / account links to `localserver7.com` (configurable in `settings.premium`). Licence-key
+  activation stays disabled with an honest note until the cloud licence server is live.
+- Policy details: `docs/FREE-PREMIUM-POLICY.md`.
 
-```powershell
-# development / demo — no login, no trial clock
-$env:LS7_ENABLE_AUTH = '0'      # or leave unset; false is the default
-# production — enforces login + trial
-$env:LS7_ENABLE_AUTH = '1'
-```
+## Updates
 
-The renderer side is `AuthGuard` inside `App.tsx`: when `boot.auth.enabled` is false it renders the
-app directly, otherwise it routes to `Login.tsx` and the trial banner. Nothing else changes, so the
-paid build is one environment variable away.
-
-## Renderer structure
-
-- `App.tsx` — bootstrap, hash routing (`#dashboard`, `#sites`, …), toasts, service toggles, dock
-  actions, fatal/starter screens.
-- `src/lib/api.ts` — typed bridge (`call`, `subscribe`, helpers `bytes`, `duration`, `statusTone`)
-  plus a **mock backend** so `npm run dev:ui` renders the entire UI in a browser with no Electron.
-- `src/components/` — `Titlebar`, `Rail`, `Dock`, `ui.tsx` primitives (Card, Btn, Chip, Field,
-  Modal, Tabs, Progress), `Icons.tsx` (inline SVG set, no icon font, no network).
-- `src/styles.css` — one theme layer: CSS variables for dark/light, three accents, and utilities
-  (`.card`, `.chip`, `.dock-btn`, `.field`, `.row-hover`). Everything else is Tailwind.
-- Screens: Dashboard, Sites, Apps, Versions, Tools, Logs, Settings, Login. Each one is a pure view
-  over `call(...)` results; no business logic in the renderer.
+`electron/lib/updates.js` reads GitHub releases for `olancechat-rgb/Local-server7`, supports
+Stable / Beta / Preview channels, parses grouped release notes, classifies update type, downloads
+with progress, verifies SHA-256 + Authenticode signature and can hand the setup to the installer
+after backing up `usr/config.json`. UI: header **Update** menu → Software Update Center.
 
 ## Testing
 
 `scripts/selftest.cjs` boots the real supervisor on alternate ports, asserts PHP through the web
-server, MySQL connectivity and Mailpit, then restores the previous ports:
+server, MySQL connectivity and Mailpit, then restores the previous ports.
 
-```
-PASS php-fcgi / apache (or nginx) / http-php / mysql / mailpit — All checks passed
-```
+`electron . --shot --pages=php,databases` captures pages into `.zwork/out/shot-<page>.png` with a
+private profile (`--shot`), skipping the single-instance lock so it can run beside an installed
+copy. It is how UI regressions in this project are caught.
 
-`scripts/shots.cjs` starts the app with `--shot --boot-services`, captures every page and logs the
-DOM text, which is how the UI regressions in this project were caught (Tailwind `table-row` beating
-`flex`, `body::before` covering the header, stale bootstrap snapshot overwriting live state).
+_Revised 2026-12-25 (0.7.0): renderer description corrected to the vanilla `ui/` structure; added
+the Local-vs-Live rule and the three architecture principles (engine isolation, project-to-database
+mapping, deployment environment protection)._

@@ -24,6 +24,9 @@ const phpmyadmin = require('./lib/phpmyadmin')
 const welcome = require('./lib/welcome')
 const updates = require('./lib/updates')
 const premium = require('./lib/premium')
+const dbengines = require('./lib/dbengines')
+const deployguard = require('./lib/deployguard')
+const projectdb = require('./lib/projectdb')
 const toolkit = require('./lib/toolkit')
 const uninstall = require('./lib/uninstall')
 const certs = require('./lib/certs')
@@ -575,6 +578,19 @@ const handlers = {
     return { ok: true, url }
   },
   'sites.detect': async ({ dir }) => sitesLib.detectFramework(dir),
+  'sites.dbmap': async () => sitesLib.list().map((s) => ({ name: s.name, db: s.db || null })),
+  /* ------------------------------------------------ deployment protection */
+  'deploy.guard': async ({ name } = {}) => {
+    const site = sitesLib.list().find((x) => x.name === name)
+    if (!site) throw new Error('Unknown project: ' + name)
+    return { site: site.name, domain: site.domain, ...deployguard.preflight(site.dir) }
+  },
+  'deploy.guardCheck': async ({ rel } = {}) => ({
+    protected: deployguard.protectedReason(rel || '') || null,
+    excluded: deployguard.excludeReason(rel || '') || null,
+  }),
+  /* ------------------------------------------------ local database engines */
+  'dbengines.list': async () => dbengines.state(),
 
   /* ----------------------------------------------------------------- hosts */
   'hosts.status': async () => {

@@ -301,7 +301,7 @@ function usesRedoCapacity (version) {
   return maj === 8 && min === 0 && patch >= 30
 }
 
-function myIni ({ mysql, port }) {
+function myIni ({ mysql, port, datadir }) {
   const [maj, min] = majorMinor(mysql.version)
   const share = toPosix(path.join(mysql.dir, 'share'))
   const hasMessages = fs.existsSync(path.join(mysql.dir, 'share', 'english', 'errmsg.sys'))
@@ -311,7 +311,7 @@ function myIni ({ mysql, port }) {
 # MySQL ${mysql.version}
 [mysqld]
 basedir=${toPosix(mysql.dir)}
-datadir=${toPosix(paths.mysqlData)}
+datadir=${toPosix(datadir || paths.mysqlData)}
 port=${port}
 bind-address=127.0.0.1
 max_connections=200

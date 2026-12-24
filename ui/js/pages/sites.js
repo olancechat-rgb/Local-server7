@@ -5,7 +5,7 @@
 import { call } from '../bridge.js'
 import { state, settings, webServerId, refreshBootstrap, svc } from '../state.js'
 import { toast } from '../toast.js'
-import { esc } from '../dom.js'
+import { esc, bytes } from '../dom.js'
 import { icon } from '../icons.js'
 import { openDialog, confirmBox, messageBox } from '../dialogs.js'
 import { guard, fail } from '../actions.js'
@@ -46,7 +46,7 @@ function siteRow (s) {
   return `<tr data-site="${esc(s.name)}">
     <td>
       <div class="row"><span class="strong">${esc(s.name)}</span>${s.discovered ? '<span class="tag">auto-detected</span>' : ''}</div>
-      <div class="muted">${esc(fw)}${s.framework === 'static' ? '' : ' project'}${reachable ? '' : ' · folder missing'}</div>
+      <div class="muted">${esc(fw)}${s.framework === 'static' ? '' : ' project'}${reachable ? '' : ' · folder missing'}${s.db ? ` · <span class="mono">DB: ${esc(s.db.engineLabel)}${s.db.database ? ' · ' + esc(s.db.database) : ''}</span>` : ''}</div>
     </td>
     <td>
       <div class="mono">${esc(s.domain)}</div>
@@ -164,6 +164,40 @@ function newDialog () {
   setTimeout(() => input.focus(), 30)
 }
 
+function showDeploymentSafety (name) {
+  call('deploy.guard', { name }).then((g) => {
+    const risky = (w) => /production configuration|remote database host/i.test(w)
+    const warnings = (g.warnings || []).map((w) => `<div class="note ${risky(w) ? 'warn' : 'info'}" style="margin-top:6px"><span class="ico">${icon(risky(w) ? 'warn' : 'shield')}</span><div class="grow">${esc(w)}</div></div>`).join('')
+    const sensCount = (g.sensitive || []).length
+    const sensitive = sensCount
+      ? `<ul class="sg-list">${g.sensitive.map((x) => `<li><span class="mono">${esc(x.file)}</span> <span class="muted">— ${esc(x.reason)}</span></li>`).join('')}</ul>`
+      : '<div class="muted">No .env, SSH keys or token files found in this project.</div>'
+    const excluded = (g.excludedSample || []).length
+      ? `<ul class="sg-list">${g.excludedSample.map((x) => `<li><span class="mono">${esc(x.file)}</span> <span class="muted">— ${esc(x.reason)}</span></li>`).join('')}</ul>`
+      : '<div class="muted">Nothing development-only found at the project root.</div>'
+    const body = `
+      <div class="note ${g.safe ? 'ok' : 'warn'}"><span class="ico">${icon(g.safe ? 'shield' : 'warn')}</span><div class="grow">
+        <b>Deployment environment protection — ${esc(g.site)}</b><br>
+        This is a local preflight only: nothing is uploaded. Local <b>.env</b> files, SSH / private keys and token files are always excluded from any deployment, whatever profile is used.
+      </div></div>
+      ${warnings}
+      <div class="sg-grid">
+        <div><div class="sg-num">${esc(String(g.uploadable))}</div><div class="sg-lbl">files uploadable${g.truncated ? ' (sample)' : ''} · ${esc(bytes(g.uploadableBytes || 0))}</div></div>
+        <div><div class="sg-num">${esc(String(g.excluded))}</div><div class="sg-lbl">files / folders excluded by default</div></div>
+        <div><div class="sg-num">${esc(String(sensCount))}</div><div class="sg-lbl">protected secret file${sensCount === 1 ? '' : 's'}</div></div>
+      </div>
+      <div class="sg-h">${icon('lock')}<span>Never uploaded</span></div>
+      ${sensitive}
+      <div class="sg-h">${icon('x-mark')}<span>Excluded by default (${esc(String(g.excluded))})</span></div>
+      ${excluded}
+      ${(g.heavy || []).length ? `<div class="sg-h">${icon('layers')}<span>Large folders (profile decides)</span></div><ul class="sg-list">${g.heavy.map((h) => `<li><span class="mono">${esc(h.dir)}/</span></li>`).join('')}</ul>` : ''}`
+    openDialog({
+      title: `Deployment safety — ${g.site}`, icon: 'shield', width: 620, body,
+      buttons: [{ label: 'Close', kind: 'primary', onClick: (c) => c.close() }],
+    })
+  }).catch(fail)
+}
+
 export function mountSites (content) {
   root = document.createElement('div')
   root.className = 'page'
@@ -204,7 +238,14 @@ export function mountSites (content) {
           <dt>Document root</dt><dd class="mono" style="font-size:13px">${esc(s.docroot)}</dd>
           <dt>Framework</dt><dd>${esc(FRAMEWORK_LABEL[s.framework] || s.framework || '—')}</dd>
           <dt>Created</dt><dd>${esc(fmtDate(s.createdAt))}</dd>
-        </dl>`
+          ${s.db ? `<dt>Database</dt><dd><b>${esc(s.db.engineLabel)}</b> ${s.db.database ? '· <span class="mono">' + esc(s.db.database) + '</span>' : ''}</dd>
+          <dt>DB server</dt><dd class="mono">${s.db.engine === 'sqlite' ? 'local file' : esc((s.db.host || '127.0.0.1') + ':' + (s.db.port || s.db.expectedPort || ''))}${!s.db.local ? ' <span class="tag amber">remote host</span>' : ''}</dd>
+          <dt>DB user</dt><dd class="mono">${esc(s.db.username || '—')}${s.db.hasPassword ? ' · <span class="muted">password set (never shown)</span>' : ''}</dd>
+          <dt>DB config</dt><dd class="mono">${esc(s.db.source || '—')}${s.db.example ? ' · example file' : ''}</dd>` : '<dt>Database</dt><dd class="muted">No database configuration found in this project.</dd>'}
+        </dl>
+        <div class="row wrap" style="gap:6px;margin-top:8px">
+          <button type="button" class="btn sm" id="es-safety">${icon('shield')}<span>Deployment safety…</span></button>
+        </div>`
       const ctx = openDialog({
         title: `Project settings — ${s.name}`, icon: 'edit', width: 520, body,
         buttons: [
@@ -228,6 +269,7 @@ export function mountSites (content) {
           },
         ],
       })
+      ctx.body.querySelector('#es-safety')?.addEventListener('click', () => { ctx.close(); showDeploymentSafety(s.name) })
     },
     remove: (t) => {
       const s = sites.find((x) => x.name === t.dataset.name)

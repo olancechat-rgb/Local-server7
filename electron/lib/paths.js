@@ -57,7 +57,14 @@ const paths = {
   get certFile () { return path.join(this.ssl, 'localserver.crt') },
   get keyFile () { return path.join(this.ssl, 'localserver.key') },
   get myIni () { return path.join(this.etc, 'my.ini') },
+  // Every database engine owns its own folder and config: changing or removing
+  // one engine can never touch another engine's data.
   get mysqlData () { return path.join(this.data, 'mysql') },
+  get mariadbData () { return path.join(this.data, 'mariadb') },
+  get postgresData () { return path.join(this.data, 'postgresql') },
+  get sqliteData () { return path.join(this.data, 'sqlite') },
+  get mongoData () { return path.join(this.data, 'mongodb') },
+  get postgresConf () { return path.join(this.etc, 'postgresql') },
   get manifestLocal () { return path.join(this.resources, 'manifests', 'versions.json') },
   get appsManifest () { return path.join(this.resources, 'manifests', 'apps.json') },
   get templates () { return path.join(this.resources, 'templates') },
@@ -67,7 +74,8 @@ function ensureDirs () {
   const dirs = [
     paths.bin, paths.etc, paths.data, paths.www, paths.usr, paths.logs,
     paths.cache, paths.tmp, paths.backups, paths.ssl, paths.apache,
-    paths.apacheSites, paths.nginx, paths.nginxSites, paths.mysqlData,
+    paths.apacheSites, paths.nginx, paths.nginxSites, paths.mysqlData, paths.mariadbData,
+    paths.postgresData, paths.sqliteData, paths.mongoData, paths.postgresConf,
   ]
   for (const d of dirs) {
     try { fs.mkdirSync(d, { recursive: true }) } catch (err) { /* read-only media */ }

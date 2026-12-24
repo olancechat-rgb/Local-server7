@@ -101,6 +101,27 @@ function phpFlavor (dir, exe) {
   return exe && exists(path.join(dir, 'php-cgi.exe')) ? 'unknown' : 'nts'
 }
 
+/* MariaDB and MySQL share the same binaries folder layout. The binary itself
+ * tells which engine a build is; cached per folder because it spawns once. */
+const familyCache = new Map()
+function mysqlFamily (rt) {
+  if (!rt || !rt.dir) return 'mysql'
+  const key = String(rt.dir).toLowerCase()
+  if (familyCache.has(key)) return familyCache.get(key)
+  let fam = /mariadb/i.test(key) ? 'mariadb' : 'mysql'
+  if (fam === 'mysql') {
+    try {
+      const exe = path.join(rt.dir, 'bin', 'mysqld.exe')
+      if (exists(exe)) {
+        const res = spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 6000, windowsHide: true })
+        if (/mariadb/i.test(String(res.stdout || res.stderr || ''))) fam = 'mariadb'
+      }
+    } catch { /* keep mysql */ }
+  }
+  familyCache.set(key, fam)
+  return fam
+}
+
 function readDir (dir) {
   try { return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()) } catch { return [] }
 }
@@ -274,4 +295,4 @@ function recommend (list, kind) {
   return list[0]
 }
 
-module.exports = { scan, pick, recommend, compareVersion, exists, displayPath, maskText, LARAGON_ROOT, XAMPP_ROOT, WAMP_ROOT }
+module.exports = { scan, pick, recommend, compareVersion, exists, displayPath, maskText, mysqlFamily, LARAGON_ROOT, XAMPP_ROOT, WAMP_ROOT }

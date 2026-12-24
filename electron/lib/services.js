@@ -539,9 +539,12 @@ class Services extends EventEmitter {
       await sleep(1200)
     }
 
+    // MySQL and MariaDB are isolated engines: each keeps its own data folder,
+    // so switching the runtime can never read or damage the other engine's data.
+    const family = discovery.mysqlFamily(rt)
     const ini = paths.myIni
-    configs.writeFile(ini, configs.myIni({ mysql: rt, port }))
-    const datadir = paths.mysqlData
+    const datadir = family === 'mariadb' ? paths.mariadbData : paths.mysqlData
+    configs.writeFile(ini, configs.myIni({ mysql: rt, port, datadir }))
     fs.mkdirSync(datadir, { recursive: true })
     const mysqld = path.join(rt.dir, 'bin', 'mysqld.exe')
     const initialized = fs.existsSync(path.join(datadir, 'mysql')) || fs.existsSync(path.join(datadir, 'ibdata1'))

@@ -36,6 +36,10 @@ const DEFAULTS = {
     smtp: 1025,
     mailHttp: 8025,
     phpFcgi: 9000,
+    // other database engines keep their own ports (isolation) even while only
+    // the MySQL family is started by the supervisor
+    postgres: 5432,
+    mongodb: 27017,
   },
   runtimes: {
     php: null,

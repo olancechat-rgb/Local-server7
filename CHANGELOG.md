@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0 - 2026-12-25
+
+### Added
+- Database Wizard: local database engine registry with isolation — MySQL and MariaDB keep
+  separate data folders, PostgreSQL / SQLite / MongoDB detected truthfully with their own
+  data folder, port and config
+- Project -> database mapping read from .env / .env.example / DATABASE_URL / wp-config.php /
+  CodeIgniter / Joomla / SQLite files (never the password); shown on Sites and Databases pages
+- Deployment environment protection: protected .env / SSH key / token files, default exclusions,
+  large-folder flags, bounded preflight; Deployment safety dialog in Project settings
+- docs/ARCHITECTURE.md rewritten for the vanilla UI with the Local vs Live rule and three
+  architecture principles; ROADMAP Phase G
+
+### Changed
+- Premium price corrected to $19 / Year (never monthly) in premium.js, Premium page and policy
+  docs; device limit 2 PCs; 7-day offline grace documented
+- services.startMysql writes the engine-specific datadir (MySQL vs MariaDB isolation)
+
 ## 0.6.1 - 2026-12-25
 
 ### Changed

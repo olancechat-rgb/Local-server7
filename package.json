@@ -1,7 +1,7 @@
 {
   "name": "localserver7",
   "productName": "Local Server 7",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": false,
   "description": "Local Server 7 - portable Windows local development environment (Apache, Nginx, MySQL, multi-PHP, Mailpit, one-click apps).",
   "author": {

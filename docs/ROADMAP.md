@@ -53,9 +53,9 @@ auto-update**, **one-click debugging**, **share/public URL**, **backups**,
 - [ ] Main-process `license.js`: token store (`usr/license.json`, encrypted with
       DPAPI), `POST /api/v1/license/verify` on start + every 24 h, signed
       offline grace token (7 days) so the app works without network
-- [ ] Plans: `free` (MIT, local mode, everything already works) and
-      `pro` ($19 one-time, unlimited PCs per licence — verified against portal,
-      max devices configurable). No trial.
+- [ ] Plans: `free` (everything already works — free forever) and `premium`
+      (**$19 / Year** — never monthly; verified against portal, device limit 2,
+      7-day offline grace). See `docs/FREE-PREMIUM-POLICY.md`.
 - [ ] Licence panel: status, plan badge in header (`Free · MIT` vs `Pro · Licensed
       to …`), device list, "Sign out", "Buy / manage licence" link
 - [ ] Portal side (separate repo/app): login, license keys, device seats,
@@ -65,8 +65,8 @@ auto-update**, **one-click debugging**, **share/public URL**, **backups**,
       channels, grouped release notes, update type, download with speed, SHA-256 +
       Authenticode verification, config backup before install, rollback guidance (0.6.0)
 - [x] Header Premium menu + Premium Membership page: Free ($0 forever) vs Premium
-      Business ($19/month proposed), Free vs Premium comparison, upgrade / account links;
-      Free-first policy in `docs/FREE-PREMIUM-POLICY.md` (0.6.0)
+      ($19 / Year — proposed; never monthly), Free vs Premium comparison, upgrade / account links;
+      Free-first policy in `docs/FREE-PREMIUM-POLICY.md` (0.6.0, price corrected 0.7.0)
 - [x] `premium.js` entitlement scaffold — Free plan default, every core feature free (0.6.0)
 - [ ] Cloud licence server (signed entitlement token, device binding, 7-day offline grace),
       account portal, payments, promotional popups and the Cloud Super Admin panel
@@ -103,9 +103,57 @@ auto-update**, **one-click debugging**, **share/public URL**, **backups**,
 - [ ] Affiliate / reseller codes
 - [ ] Docs portal + search
 
+### Phase G — Local ↔ Live developer workspace (revised architecture brief)
+
+The confirmed direction: Local Server 7 is not only an alternative local stack — it is a complete
+Windows developer workspace from **local development to live website deployment**. Local and Live
+are two strictly separated worlds (`docs/ARCHITECTURE.md`), built on three principles:
+
+- [x] **Local Database Engine Isolation** — `electron/lib/dbengines.js` registry: every engine has
+      its own data folder, port setting, config file and service state. MySQL (`data/mysql`) and
+      MariaDB (`data/mariadb`) never share a data folder (`discovery.mysqlFamily()` +
+      `services.startMysql()` write the engine's own `datadir` into `my.ini`); PostgreSQL
+      (`data/postgresql`, `ports.postgres` 5432), SQLite (`data/sqlite`, via PHP driver) and MongoDB
+      (`data/mongodb`, `ports.mongodb` 27017) are detected truthfully. Database Wizard dialog lists
+      engines with real status + isolation (0.7.0). Engine manager for PostgreSQL / SQLite /
+      MongoDB (start/stop, databases, users) — next.
+- [x] **Project-to-Database Mapping** — `electron/lib/projectdb.js` reads `.env` / `.env.example`,
+      `DATABASE_URL`, `wp-config.php`, CodeIgniter, Joomla and SQLite files (never the password —
+      only `hasPassword`). Sites list shows `DB: MySQL · atlas`, Project settings shows the full
+      mapping, Databases page has a Project → database mapping table with statuses (On this server /
+      Not created yet / Different port / Remote host / Example only / Local file) (0.7.0)
+- [x] **Deployment Environment Protection** — `electron/lib/deployguard.js`: protected list (`.env*`,
+      SSH/private keys, `.htpasswd`, `.npmrc`, `auth.json`), default exclusions (`.git`,
+      `node_modules`, caches, logs), large-folder flags (`vendor`, `dist`, `build`), bounded
+      preflight with production-`.env` and remote-DB-host warnings; shown in Sites → Project
+      settings → Deployment safety (0.7.0)
+- [ ] **Live Server File Transfer** (Module B) — FTP / FTPS / SFTP connections, encrypted credential
+      store, Test Connection, remote file manager, upload / download with progress, pause / resume /
+      cancel / retry, conflict handling
+- [ ] **Deployment engine** (Module C) — project → server mapping, local backup before deploy,
+      preview / file list, deployment profiles (include / exclude, `vendor`, build output),
+      deployment history with success / failed / rolled-back, rollback to a previous deployment,
+      optional database migration on deploy
+- [ ] **Advanced Database tools** (Module A remainder) — database wizard flow from Dashboard,
+      users & permissions (create user, grant, change password, drop user), import / export
+      (SQL, CSV, JSON, Excel), advanced backup & restore, database migration between servers
+- [ ] **Smart notification system** (Additional brief 01) — persistent centre, categories, read /
+      unread, toast + sound, settings, coming-soon management
+- [ ] **Dashboard Developer Quick Access Center** (Additional brief 06) — Database Management row,
+      Live Server & Deployment row, Development Tools row, Advanced Tools row; dynamic shortcuts,
+      bottom space filled, responsive; Free vs Premium tags
+- [ ] **Subscription & licence pages** (Additional brief 02/03) — $19 / Year Premium page update
+      (done 0.7.0), Licence & Device Management page, device limit 2, 7-day offline grace, signed
+      entitlement, verification every 24 h, cloud licence server + website account portal
+- [ ] **Additional modules** — global command palette (Ctrl+K), dark/light system theme, reusable
+      snippet library, advanced database import/export, version manager for PHP/Node/Python,
+      framework installation wizard, developer notes, website account integration, cloud sync
+
 ## 4. Order of execution
-1. Phase B (portal + login + licence verification + licence panel) — the
-   commercial foundation; the free MIT tier stays untouched.
-2. Phase D code-signing + website (purchase → download → login loop).
-3. Phase C top three (Xdebug toggle, trust certificate, per-site PHP switch).
-4. Everything else.
+1. Phase G deployment core (FTP/FTPS/SFTP + preview + profiles + history/rollback) — the heart of
+   the revised architecture.
+2. Phase G remainder (DB users/import-export, notification centre, Quick Access Center, licence
+   pages).
+3. Phase B cloud (portal, licence server, payments, Super Admin).
+4. Phase D code-signing + website.
+5. Everything else.

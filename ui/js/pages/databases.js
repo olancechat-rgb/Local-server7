@@ -10,9 +10,11 @@ import { icon } from '../icons.js'
 import { openDialog, confirmBox, messageBox } from '../dialogs.js'
 import { guard, fail, openDatabaseUi, showManageServices } from '../actions.js'
 import { pageTop, card, pill, note, emptyBox, btn, wire, fmtDate, withBusy } from '../ui-kit.js'
+import { openDatabaseWizard, newDatabaseDialog } from '../dbwizard.js'
 
 let root = null
 let dbs = []
+let sites = []
 let sizes = {}
 let backups = []
 let loading = false
@@ -60,6 +62,32 @@ function backupRows () {
   </table></div>`
 }
 
+function mappingRows () {
+  const list = (sites || []).filter((s) => s.db)
+  if (!list.length) return emptyBox('database', 'No project database configuration found', 'Projects with an .env, wp-config.php, CodeIgniter or Joomla config show up here with the local database they use. Nothing is uploaded anywhere.')
+  return `<div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th>Project</th><th>Database</th><th>Engine</th><th>Local server</th><th>User</th><th>Config</th><th>Status</th></tr></thead>
+    <tbody>${list.map((s) => {
+      const d = s.db
+      const server = d.engine === 'sqlite' ? 'local file' : `${d.host || '127.0.0.1'}:${d.port || d.expectedPort || ''}`
+      let status
+      if (!d.configured) status = pill('Example only', 'mute')
+      else if (d.engine === 'sqlite') status = '<span class="tag">Local file</span>'
+      else if (d.usesLocalServer) status = dbs.includes(d.database) ? pill('On this server', 'ok') : pill('Not created yet', 'warn')
+      else status = pill(d.local ? 'Different port' : 'Remote host', 'warn')
+      return `<tr>
+        <td><div class="strong">${esc(s.name)}</div><div class="muted mono">${esc(s.domain)}</div></td>
+        <td class="mono strong">${esc(d.database || '—')}</td>
+        <td>${esc(d.engineLabel)}</td>
+        <td class="mono">${esc(server)}</td>
+        <td class="mono">${esc(d.username || '—')}${d.hasPassword ? ' <span class="muted">(password set)</span>' : ''}</td>
+        <td class="mono muted">${esc(d.source || '—')}${d.example ? ' (example)' : ''}</td>
+        <td>${status}</td>
+      </tr>`
+    }).join('')}</tbody>
+  </table></div>`
+}
+
 function render () {
   if (!root) return
   const st = mysqlState()
@@ -84,6 +112,7 @@ function render () {
       actions: `
         <span class="row" style="gap:6px;margin-right:4px">${mysqlPill()}</span>
         ${btn(st === 'running' ? 'Stop MySQL' : 'Start MySQL', { act: 'toggleMysql', ico: st === 'running' ? 'stop' : 'play', attrs: busy ? 'disabled' : '' })}
+        ${btn('Database Wizard', { act: 'wizard', ico: 'database' })}
         ${btn('phpMyAdmin', { act: 'pma', ico: 'phpmyadmin' })}
         ${btn('Refresh', { act: 'refresh', ico: 'refresh' })}
         ${btn('Backup all databases', { act: 'backup', ico: 'save', kind: 'primary', sm: false, attrs: running ? '' : 'disabled' })}`,
@@ -102,6 +131,15 @@ function render () {
         right: `<span class="h-sub">data/backups</span>`,
         flush: true,
         body: backupRows(),
+      })}
+    </div>
+    <div class="stack" style="margin-top:12px">
+      ${card({
+        ico: 'git',
+        title: 'Project → database mapping',
+        right: `<span class="h-sub">read from each project's own config · local only</span>`,
+        flush: true,
+        body: mappingRows(),
       })}
     </div>`
   root.dataset.page = 'databases'
@@ -125,44 +163,13 @@ async function load (quiet = false) {
       sizes = {}
     }
     backups = await call('mysql.backups').catch(() => [])
+    sites = await call('sites.list').catch(() => [])
   } catch (err) {
     error = err.message || String(err)
     if (!quiet) fail(err)
   }
   loading = false
   render()
-}
-
-function newDbDialog () {
-  const body = `
-    <div class="field-row">
-      <label class="field-label" for="nd-name">Database name</label>
-      <input class="field" id="nd-name" placeholder="my_app" spellcheck="false" autocomplete="off">
-      <span class="field-hint">Letters, numbers and underscores. Created with utf8mb4 so every character — including Bangla — is stored correctly.</span>
-    </div>`
-  const ctx = openDialog({
-    title: 'New database', icon: 'database', width: 440, body,
-    buttons: [
-      { label: 'Cancel', onClick: (c) => c.close() },
-      {
-        label: 'Create database', kind: 'primary',
-        onClick: async (c, b) => {
-          const name = ctx.body.querySelector('#nd-name').value.trim()
-          if (!name) { toast('Enter a database name', 'bad'); return }
-          b.disabled = true; b.innerHTML = '<span class="spin"></span><span>Creating…</span>'
-          try {
-            await call('mysql.create', { name })
-            c.close(true)
-            toast(`Database “${name}” created`, 'ok')
-            await load(true)
-          } catch (err) { b.disabled = false; b.innerHTML = 'Create database'; fail(err) }
-        },
-      },
-    ],
-  })
-  const input = ctx.body.querySelector('#nd-name')
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ctx.footer.querySelector('.btn.primary').click() } })
-  setTimeout(() => input.focus(), 30)
 }
 
 function showTables (name) {
@@ -236,7 +243,8 @@ export function mountDatabases (content) {
       setTimeout(() => load(true), 1200)
     },
     pma: () => openDatabaseUi(),
-    newDb: () => newDbDialog(),
+    wizard: () => openDatabaseWizard({ onChanged: () => load(true) }),
+    newDb: () => newDatabaseDialog({ onDone: () => load(true) }),
     tables: (t) => showTables(t.dataset.db),
     drop: async (t) => {
       const name = t.dataset.db

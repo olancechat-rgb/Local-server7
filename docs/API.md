@@ -62,7 +62,8 @@ Ids: `apache`, `nginx`, `mysql`, `phpfcgi`, `mailpit`.
 
 | Method | Arguments | Returns |
 | --- | --- | --- |
-| `sites.list` | — | site records + framework detection |
+| `sites.list` | — | site records + framework detection + `db` project→database mapping |
+| `sites.dbmap` | — | `[{ name, db }]` — the database each project is configured to use (no passwords, `hasPassword` only) |
 | `sites.create` | `{ name, framework?, php?, ssl? }` | creates `www/<name>`, vhost, hosts entry, certificate (domain = `<name>.<tld>`) |
 | `sites.update` | `{ name, patch }` | changed record |
 | `sites.remove` | `{ name, deleteFiles? }` | removes site + vhost (+ folder) |
@@ -76,6 +77,14 @@ Ids: `apache`, `nginx`, `mysql`, `phpfcgi`, `mailpit`.
 | `hosts.open` | — | opens the hosts folder |
 | `certs.ensure` | — | (re)generates `etc/ssl/localserver.{crt,key}` for localhost, `*.<tld>` and every site |
 | `certs.trust` | — | elevated install into the Windows trust store |
+
+## Local database engines, deployment protection
+
+| Method | Arguments | Returns |
+| --- | --- | --- |
+| `dbengines.list` | — | `{ engines: [{ id, name, kind, installed, managed, active, version, status, host, port, dataDir, configFile, note }], active, isolation }` — MySQL, MariaDB, PostgreSQL, SQLite, MongoDB with real detection and isolated storage |
+| `deploy.guard` | `{ name }` | `deployguard.preflight(site.dir)`: `{ uploadable, uploadableBytes, excluded, excludedSample, sensitive[{file,reason}], heavy, warnings, env, safe }` — never uploads anything |
+| `deploy.guardCheck` | `{ rel }` | `{ protected, excluded }` — why a project-relative path is protected / excluded by default |
 
 ## MySQL
 
