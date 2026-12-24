@@ -183,7 +183,7 @@ function toolState (id) {
   }
   if (!state.tools) return { found: null, path: '' }
   const t = state.tools[id] || {}
-  return { found: !!t.found, path: t.path || '' }
+  return { found: !!t.found, path: t.path || '', pathLabel: t.pathLabel || t.path || '' }
 }
 
 /* ------------------------------------------------------- activity log ----- */
@@ -485,7 +485,7 @@ export function mountDashboard (root) {
       el.classList.toggle('is-missing', st.found === false)
       el.classList.toggle('is-unknown', st.found === null)
       el.title = st.found === true
-        ? `${t.label}${st.path ? ' — ' + st.path : ' — ready'}`
+        ? `${t.label}${st.path ? ' — ' + (st.pathLabel || st.path) : ' — ready'}`
         : st.found === false
           ? `${t.label} — not detected on this PC (click for details)`
           : `${t.label} — checking…`

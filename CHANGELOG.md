@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 - 2026-12-25
+
+### Changed
+- Runtime cards, paths, logs, port tool, language detection and phpMyAdmin status never show
+  another local stack's name: builds found on the PC are labelled "Detected", their folder path is
+  shown with the vendor prefix masked as "…". Real paths and service launching are unchanged
+- README / CONTRIBUTING wording cleaned of third-party stack names
+
 ## 0.6.0 - 2026-12-24
 
 ### Added

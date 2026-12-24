@@ -36,28 +36,39 @@ const { run, openExternal, openPath, killTree } = require('./lib/process')
 
 const APP_START = Date.now()
 
+/* Where a build came from, in words that belong to this app. A runtime
+ * adopted from another local stack is simply "Detected" — the other stack's
+ * name and folder are never part of what the interface shows. */
+const SOURCE_LABELS = { portable: 'Bundled', detected: 'Detected', custom: 'Custom folder' }
+function sourceLabel (source) { return SOURCE_LABELS[source] || 'Detected' }
+
 function slimRuntime (r) {
   return {
     kind: r.kind,
     version: r.version,
-    dir: r.dir,
+    dir: discovery.displayPath(r.dir),
     source: r.source,
-    label: r.label,
+    sourceLabel: sourceLabel(r.source),
+    label: discovery.maskText(r.label),
     threadSafe: r.threadSafe,
     hasCgi: r.kind === 'php' ? !!r.cgi : undefined,
     apacheModule: r.kind === 'php' ? !!r.apacheDll : undefined,
   }
 }
 
-function scanAll () {
-  const scan = discovery.scan()
+/** Whole scan, made safe to hand to the renderer. */
+function slimScan (scan) {
   const out = {}
-  for (const [kind, list] of Object.entries(scan)) {
+  for (const [kind, list] of Object.entries(scan || {})) {
     if (kind === 'sources') continue
-    out[kind] = list.map(slimRuntime)
+    out[kind] = (list || []).map(slimRuntime)
   }
-  out.sources = scan.sources
+  out.sources = (scan && scan.sources ? scan.sources : []).map((x) => ({ ...x, label: discovery.maskText(x.label), path: discovery.displayPath(x.path) }))
   return out
+}
+
+function scanAll () {
+  return slimScan(discovery.scan())
 }
 
 function envPath () {
@@ -403,7 +414,7 @@ const handlers = {
     onProgress: (p) => services.emit('progress', { app: 'toolkit', tool: id, ...p }),
   }),
   'tools.state': async ({ id }) => toolkit.detail(id),
-  'devtools.detect': async () => detectDevTools(),
+  'devtools.detect': async () => { const d = detectDevTools(); for (const v of Object.values(d)) { if (v && v.path) v.pathLabel = discovery.displayPath(v.path) } return d },
   'devtools.launch': async ({ id } = {}) => {
     const hit = (detectDevTools())[id]
     if (!hit || !hit.found) return { ok: false, found: false, id }
@@ -452,7 +463,7 @@ const handlers = {
   'services.reload': async ({ id }) => services.reload(id),
   'services.startAll': async () => services.startAll(),
   'services.stopAll': async () => services.stopAll(),
-  'services.logs': async ({ id, lines }) => services.logsFor(id, lines || 250),
+  'services.logs': async ({ id, lines }) => maskLog(services.logsFor(id, lines || 250)),
 
   /* -------------------------------------------------------------- runtimes */
   'runtimes.scan': async () => scanAll(),
@@ -646,7 +657,7 @@ const handlers = {
       const paths = await ports.exePaths(unknown.map((r) => r.owner.pid)).catch(() => new Map())
       for (const row of unknown) {
         const image = paths.get(Number(row.owner.pid))
-        row.image = image || null
+        row.image = image ? discovery.displayPath(image) : null
         const expected = row.service ? services.expectedExe(row.service) : null
         if (image && expected && path.resolve(image).toLowerCase() === path.resolve(expected).toLowerCase()) row.mine = true
       }
@@ -721,11 +732,11 @@ const handlers = {
   },
   'db.detect': async () => {
     const ui = dbuis.detect()
-    return ui ? { ok: true, id: ui.id, label: ui.label, dir: ui.dir, url: dbuis.urlPath() } : { ok: false }
+    return ui ? { ok: true, id: ui.id, label: ui.label, dir: discovery.displayPath(ui.dir), url: dbuis.urlPath() } : { ok: false }
   },
   'shell.revealLogs': async () => openPath(paths.logs),
-  'shell.logTail': async ({ file, lines }) => logger.tail(path.join(paths.logs, path.basename(file || 'app-' + new Date().toISOString().slice(0, 10) + '.log')), lines || 200),
-  'logs.app': async ({ lines }) => ({ file: logger.logFile(), lines: logger.recent(lines || 150).map((l) => `[${l.t}] ${l.level} ${l.scope}: ${l.message}`) }),
+  'shell.logTail': async ({ file, lines }) => maskLog(logger.tail(path.join(paths.logs, path.basename(file || 'app-' + new Date().toISOString().slice(0, 10) + '.log')), lines || 200)),
+  'logs.app': async ({ lines }) => ({ file: logger.logFile(), lines: logger.recent(lines || 150).map((l) => discovery.maskText(`[${l.t}] ${l.level} ${l.scope}: ${l.message}`)) }),
   'logs.list': async () => {
     try {
       return fs.readdirSync(paths.logs).filter((f) => f.endsWith('.log')).map((f) => {
@@ -734,13 +745,13 @@ const handlers = {
       }).sort((a, b) => b.modified - a.modified)
     } catch { return [] }
   },
-  'logs.tail': async ({ file, lines }) => logger.tail(path.join(paths.logs, path.basename(file)), lines || 300),
+  'logs.tail': async ({ file, lines }) => maskLog(logger.tail(path.join(paths.logs, path.basename(file)), lines || 300)),
 
   /* ------------------------------------------------------- terminal / git */
   'terminal.run': async ({ cmd, cwd } = {}) => developer.runCommand({ cmd, cwd }),
   'git.state': async ({ dir } = {}) => developer.gitState({ dir }),
   'git.op': async ({ op, ...rest } = {}) => developer.gitOp(op, rest),
-  'langs.detect': async () => ({ languages: developer.detectLangs() }),
+  'langs.detect': async () => ({ languages: developer.detectLangs().map((l) => ({ ...l, path: discovery.displayPath(l.path) })) }),
 
   /* -------------------------------------------------------------- security */
   'security.audit': async () => {
@@ -785,7 +796,7 @@ const handlers = {
     try { pa = phpmyadmin.state() } catch {}
     checks.push({
       id: 'pma', title: 'phpMyAdmin', level: pa.installed ? 'ok' : 'warn', ok: !!pa.installed,
-      detail: pa.installed ? ('Available at ' + pa.url + ' (' + (pa.source === 'app' ? 'bundled' : (pa.source || 'local')) + ').') : 'phpMyAdmin was not found — install the bundled copy from Tools & Utilities.',
+      detail: pa.installed ? ('Available at ' + pa.url + ' (' + (pa.source === 'app' ? 'bundled' : 'detected on this PC') + ').') : 'phpMyAdmin was not found — install the bundled copy from Tools & Utilities.',
       fix: pa.installed ? null : 'installPma',
     })
     const backups = listConfigBackups()
@@ -831,6 +842,12 @@ const handlers = {
   },
   'window.hide': async () => { require('electron').BrowserWindow.getAllWindows()[0]?.hide(); return { ok: true } },
   'window.close': async () => { require('electron').BrowserWindow.getAllWindows()[0]?.close(); return { ok: true } },
+}
+
+/** Log lines are shown in the UI: another stack's folder name is masked out. */
+function maskLog (res) {
+  if (!res || !Array.isArray(res.lines)) return res
+  return { ...res, lines: res.lines.map((l) => discovery.maskText(l)) }
 }
 
 async function call (method, args = {}) {

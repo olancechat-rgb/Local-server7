@@ -17,6 +17,7 @@ const settings = require('./settings')
 const net = require('./net')
 const dbuis = require('./dbuis')
 const logger = require('./logger')
+const discovery = require('./discovery')
 
 const VERSION = '5.2.2'
 const URL = `https://files.phpmyadmin.net/phpMyAdmin/${VERSION}/phpMyAdmin-${VERSION}-all-languages.zip`
@@ -39,9 +40,9 @@ function state () {
     installed: ours || !!external,
     managed: ours,
     version: ours ? readVersion(dir) : null,
-    dir: ours ? dir : (external ? external.dir : null),
+    dir: ours ? dir : (external ? discovery.displayPath(external.dir) : null),
     label: ours ? 'phpMyAdmin' : (external ? external.label : null),
-    source: ours ? 'app' : (external && /laragon/i.test(external.dir) ? 'laragon' : external ? 'external' : null),
+    source: ours ? 'app' : (external ? 'detected' : null),
     url: '/__db/',
     download: URL,
   }

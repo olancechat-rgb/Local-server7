@@ -64,7 +64,7 @@ function phpRender () {
             <span class="tag ${r.threadSafe ? 'green' : ''}">${r.threadSafe ? 'Thread Safe' : 'Non Thread Safe'}</span>
             ${r.apacheModule ? '<span class="tag blue">Apache module</span>' : ''}
             ${r.hasCgi ? '<span class="tag">FastCGI</span>' : ''}
-            <span class="tag">${esc(r.source || 'found')}</span>
+            <span class="tag">${esc(sourceText(r))}</span>
           </div>
           <div class="rt-act">
             ${on ? '' : `<button type="button" class="btn sm primary" data-act="use" data-version="${esc(r.version)}">${icon('check')}<span>Use</span></button>`}
@@ -213,6 +213,14 @@ function phpDownloadDialog (version) {
   })
 }
 
+/* Runtime cards never name another local stack: a build that came from one
+ * is shown as "Detected" (the main process already strips its folder name). */
+function sourceText (r) {
+  if (r.source === 'portable') return 'Bundled'
+  if (r.source === 'custom') return 'Custom folder'
+  return 'Detected'
+}
+
 export function mountPhp (content) {
   phpRoot = document.createElement('div')
   phpRoot.className = 'page'
@@ -326,7 +334,7 @@ function mountGenericRuntime (content, kind) {
           return `<div class="rt-row${on ? ' is-active' : ''}">
             <div class="rt-name">${esc(kind === 'node' ? 'Node.js' : 'Python')} ${esc(r.version)}</div>
             <div class="rt-build mono" title="${esc(r.dir || '')}">${esc(r.dir || '')}</div>
-            <div class="rt-tags">${on ? pill('Active', 'ok') : ''}<span class="tag">${esc(r.source || 'found')}</span></div>
+            <div class="rt-tags">${on ? pill('Active', 'ok') : ''}<span class="tag">${esc(sourceText(r))}</span></div>
             <div class="rt-act">${on ? '' : `<button type="button" class="btn sm primary" data-act="use" data-version="${esc(r.version)}">${icon('check')}<span>Use</span></button>`}</div>
           </div>`
         }).join('')

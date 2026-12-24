@@ -11,6 +11,7 @@
 const fs = require('fs')
 const path = require('path')
 const { paths } = require('./paths')
+const { displayPath } = require('./discovery')
 const logger = require('./logger')
 
 const LINK_NAME = '__db'
@@ -72,14 +73,14 @@ function ensure () {
 
   if (target === 'plain-dir') {
     // a real folder with that name belongs to the user — never replace it
-    logger.warn('dbui', `${link} is a real folder; not linked to ${ui.dir}`)
+    logger.warn('dbui', `${link} is a real folder; not linked to ${displayPath(ui.dir)}`)
     return null
   }
 
   try {
     if (target) fs.unlinkSync(link)
     fs.symlinkSync(ui.dir, link, 'junction')
-    logger.info('dbui', `${ui.label} published at /${LINK_NAME}/ (${ui.dir})`)
+    logger.info('dbui', `${ui.label} published at /${LINK_NAME}/ (${displayPath(ui.dir)})`)
     return ui
   } catch (err) {
     logger.warn('dbui', `cannot publish ${ui.label}: ${err.message}`)

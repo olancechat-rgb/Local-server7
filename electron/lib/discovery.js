@@ -30,6 +30,28 @@ const LARAGON_ROOT = 'C:\\laragon'
 const XAMPP_ROOT = 'C:\\xampp'
 const WAMP_ROOT = 'C:\\wamp64'
 
+/* Third-party stack folder names (whatever stack they belong to) are only used
+ * internally to find binaries on a PC that already has one. They must never be
+ * shown in the interface: Local Server 7 presents every adopted build as its
+ * own "detected" runtime, and any path it displays hides those folder names. */
+const STACK_SEGMENT = /(laragon|xampp|wamp64?|wampserver|mamp|ampps|easyphp|vertrigo|winginx|bitnami|usp\s?server)/i
+
+/** Display-safe path: a third-party stack folder becomes "…". */
+function displayPath (p) {
+  if (!p) return ''
+  const raw = String(p)
+  const parts = raw.split(/[\\/]+/)
+  const idx = parts.findIndex((seg) => STACK_SEGMENT.test(seg))
+  if (idx < 0) return raw
+  return ['…', ...parts.slice(idx + 1)].join('\\')
+}
+
+/** Display-safe text: every path segment naming a third-party stack becomes "…". */
+function maskText (s) {
+  if (!s) return s
+  return String(s).replace(/(^|[\\/\s("'\x60])([^\\/\s("'\x60]*?(?:laragon|xampp|wamp64?|wampserver|mamp|ampps|easyphp|vertrigo|winginx|bitnami|usp\s?server)[^\\/\s)"'\x60]*)/gi, '$1…')
+}
+
 function exists (p) { try { return fs.existsSync(p) } catch { return false } }
 
 function findExe (dir, kind, deep = 0) {
@@ -169,24 +191,24 @@ function scan (kinds = ['php', 'mysql', 'apache', 'nginx', 'mailpit', 'node', 'p
       if (!result[kind]) continue
       const dir = path.join(LARAGON_ROOT, 'bin', folder)
       if (!exists(dir)) continue
-      const found = collectFromRoot(dir, kind === 'node' ? 'node' : kind, 'laragon', 'Laragon')
-      if (found.length) sources.push({ label: `Laragon · bin/${folder}`, path: dir, count: found.length })
+      const found = collectFromRoot(dir, kind === 'node' ? 'node' : kind, 'detected', 'Detected on this PC')
+      if (found.length) sources.push({ label: `Detected on this PC · bin/${folder}`, path: displayPath(dir), count: found.length })
       push(found)
     }
   }
 
   // XAMPP
   if (exists(XAMPP_ROOT)) {
-    push(single(path.join(XAMPP_ROOT, 'php'), 'php', 'xampp', 'XAMPP'))
-    push(single(path.join(XAMPP_ROOT, 'mysql'), 'mysql', 'xampp', 'XAMPP'))
-    push(single(path.join(XAMPP_ROOT, 'apache'), 'apache', 'xampp', 'XAMPP'))
+    push(single(path.join(XAMPP_ROOT, 'php'), 'php', 'detected', 'Detected on this PC'))
+    push(single(path.join(XAMPP_ROOT, 'mysql'), 'mysql', 'detected', 'Detected on this PC'))
+    push(single(path.join(XAMPP_ROOT, 'apache'), 'apache', 'detected', 'Detected on this PC'))
   }
 
   // WampServer
   if (exists(WAMP_ROOT)) {
-    push(collectFromRoot(path.join(WAMP_ROOT, 'bin', 'php'), 'php', 'wamp', 'WampServer'))
-    push(collectFromRoot(path.join(WAMP_ROOT, 'bin', 'mysql'), 'mysql', 'wamp', 'WampServer'))
-    push(collectFromRoot(path.join(WAMP_ROOT, 'bin', 'apache'), 'apache', 'wamp', 'WampServer'))
+    push(collectFromRoot(path.join(WAMP_ROOT, 'bin', 'php'), 'php', 'detected', 'Detected on this PC'))
+    push(collectFromRoot(path.join(WAMP_ROOT, 'bin', 'mysql'), 'mysql', 'detected', 'Detected on this PC'))
+    push(collectFromRoot(path.join(WAMP_ROOT, 'bin', 'apache'), 'apache', 'detected', 'Detected on this PC'))
   }
 
   for (const extra of extraRoots()) {
@@ -252,4 +274,4 @@ function recommend (list, kind) {
   return list[0]
 }
 
-module.exports = { scan, pick, recommend, compareVersion, exists, LARAGON_ROOT, XAMPP_ROOT, WAMP_ROOT }
+module.exports = { scan, pick, recommend, compareVersion, exists, displayPath, maskText, LARAGON_ROOT, XAMPP_ROOT, WAMP_ROOT }

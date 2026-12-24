@@ -532,7 +532,7 @@ export async function launchDevTool (id, label) {
     if (id === 'mongodb' || id === 'postgresql') {
       const body = `<div class="dlg-lead"><div class="lead-ico">${icon('check')}</div>
         <div><p><b>${esc(label)}</b> is installed at:</p>
-        <p style="font-size:12px;word-break:break-all;background:#f4f5f7;border:1px solid #9aa3ae;padding:6px 8px">${esc(hit.path)}</p>
+        <p style="font-size:12px;word-break:break-all;background:#f4f5f7;border:1px solid #9aa3ae;padding:6px 8px">${esc(hit.pathLabel || hit.path)}</p>
         <p style="font-size:12px;color:#5d6672">Local Server 7 does not manage ${esc(label)} services yet — use it from its own tools or a terminal.</p></div></div>`
       openDialog({
         title: label, icon: 'database', width: 460, body,

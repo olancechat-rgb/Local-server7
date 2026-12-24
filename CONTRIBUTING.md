@@ -44,7 +44,7 @@ Keep pull requests focused. If you change behaviour, update `docs/API.md` and th
 | `electron/lib/services.js` | supervisor: start/stop/restart, adoption, reconciliation |
 | `electron/lib/configs.js` | Apache/Nginx/my.ini generation |
 | `electron/lib/sites.js` | site registry, vhosts, hosts file |
-| `electron/lib/discovery.js` | runtime discovery (portable `bin/`, Laragon, XAMPP, Wamp) |
+| `electron/lib/discovery.js` | runtime discovery (portable `bin/`, standard build folders on the PC, custom folders) |
 | `src/App.tsx` | shell: title bar, sidebar, status bar, page switch |
 | `src/pages/*` | one file per page |
 | `src/styles.css` | design tokens and shared primitives |
