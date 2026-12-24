@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.8.0 - 2026-12-25
+
+### Added
+- **File Transfer & Deployment** page (Live Server, sidebar → Transfer & Deploy) with four tabs:
+  Server Connections, Remote Browser, Deploy, History
+- Server connections: FTP / FTPS / SFTP, password or SSH private key (pasted text or key file, with
+  passphrase), remote directory, timeout; Test / Browse / Edit / Duplicate / Delete; automatic
+  connection test after saving; secrets encrypted with Windows safeStorage (DPAPI) or AES-256-GCM
+  and never shown again; SFTP host keys pinned on first use (fingerprint recorded, later
+  connections must match); FTPS requires a valid certificate; plain FTP shows an unencrypted warning
+- Remote browser: browse folders, new folder, rename, delete (file + folder), copy path, upload
+  files (protected names like `.env` and keys refused), download file or whole folder into a local
+  folder, live progress with cancel
+- Deploy: pick a local project + server + remote directory, Staging / Production environment,
+  Incremental / Full mode, include `vendor/` and build output opt-in, delete-removed opt-in, extra
+  exclusions; **Preview changes** shows new / modified / unchanged / remote-only tiles, the file
+  list with filters, excluded items (`.git`, `node_modules`, caches…) and the protected files that
+  are never uploaded
+- Deployment engine: production confirmation mandatory (also enforced in the engine), remote
+  snapshot before every overwrite / delete (`data/backups/deploy/<id>/`), upload with live progress
+  (files, bytes, speed, cancel), post-upload size verification, history with details / failures /
+  snapshot info, rollback restoring replaced + deleted files and removing files the deployment
+  created (empty folders cleaned, non-recursive)
+- Deployment profiles: save / update / delete a project → server → folder bundle; one-off
+  deployments without a profile also work
+- Live → local download: pull a remote folder into a local folder (structure preserved) with
+  progress and a history record
+- New production dependencies: `basic-ftp`, `ssh2-sftp-client` (+ `ssh2`); `scripts/package-portable.mjs`
+  now bundles the whole production dependency closure automatically
+- New API surface (`servers.*`, `deploy.*`, `dialog.pickFiles`) documented in `docs/API.md`;
+  `docs/ARCHITECTURE.md` describes the Live-side modules and security model; ROADMAP Phase G updated
+
 ## 0.7.0 - 2026-12-25
 
 ### Added

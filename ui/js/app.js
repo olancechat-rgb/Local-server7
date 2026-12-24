@@ -20,6 +20,7 @@ import { mountAbout } from './pages/about.js'
 import { mountAI } from './pages/ai.js'
 import { mountUpdateCenter } from './pages/update.js'
 import { mountPremium } from './pages/premium.js'
+import { mountDeploy } from './pages/deploy.js'
 
 const PAGE_MOUNTS = {
   dashboard: mountDashboard,
@@ -41,6 +42,7 @@ const PAGE_MOUNTS = {
   about: mountAbout,
   updates: mountUpdateCenter,
   premium: mountPremium,
+  deploy: mountDeploy,
 }
 import { icon } from './icons.js'
 import { esc } from './dom.js'
@@ -55,7 +57,7 @@ export function pageTitle (page) {
     dashboard: 'Dashboard', sites: 'Sites & Projects', 'quick-apps': 'Quick Apps', frameworks: 'Framework Installer',
     databases: 'Databases & Backup', tools: 'Tools & Utilities', terminal: 'Terminal', git: 'Git & Version Control',
     ai: 'AI Assistant', php: 'PHP Versions', node: 'Node.js & JavaScript', python: 'Python',
-    languages: 'Programming Languages', performance: 'Performance Monitor', security: 'Security Center', settings: 'Settings', about: 'About Local Server 7', updates: 'Software Update Center', premium: 'Premium Membership',
+    languages: 'Programming Languages', performance: 'Performance Monitor', security: 'Security Center', settings: 'Settings', about: 'About Local Server 7', updates: 'Software Update Center', premium: 'Premium Membership', deploy: 'File Transfer & Deployment',
   }
   return map[page] || 'Local Server 7'
 }

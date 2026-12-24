@@ -14,6 +14,9 @@ export const NAV = [
     { id: 'git', label: 'Git & Version Control', icon: 'git' },
     { id: 'ai', label: 'AI Assistant', icon: 'ai' },
   ] },
+  { group: 'Live Server', items: [
+    { id: 'deploy', label: 'Transfer & Deploy', icon: 'upload' },
+  ] },
   { group: 'Runtimes', items: [
     { id: 'php', label: 'PHP Versions', icon: 'php' },
     { id: 'node', label: 'Node.js & JavaScript', icon: 'node' },

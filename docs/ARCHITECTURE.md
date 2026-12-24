@@ -8,8 +8,8 @@ no database of its own and no registry footprint — the portable folder is the 
 ```
 ┌──────────────────────────── renderer (Chromium, vanilla ES modules) ───────────────────────────┐
 │ ui/index.html · ui/js/app.js   hash router → dashboard · sites · quick-apps · frameworks ·      │
-│   databases · tools · terminal · git · ai · php · node · python · languages · performance ·     │
-│   security · settings · about · updates · premium                                               │
+│   databases · tools · terminal · git · ai · deploy · php · node · python · languages ·          │
+│   performance · security · settings · about · updates · premium                                  │
 │ ui/js/pages/*.js  one module per page      ui/js/ui-kit.js · dialogs.js · toast.js · actions.js│
 │ ui/js/bridge.js  call(method, args) → window.ls7.invoke + on(event) for state/log/progress      │
 └──────────────────────────────────────────────┬──────────────────────────────────────────────────┘
@@ -19,10 +19,11 @@ no database of its own and no registry footprint — the portable folder is the 
 │ electron/api.js    one dispatch table: method → engine module                                     │
 │ electron/lib/…     services (supervisor), mysql, dbengines, projectdb, deployguard, sites,       │
 │                    hosts, certs, configs, discovery, php, phpmyadmin, versions, apps, premium,   │
-│                    updates, ports, stats, developer, logger, store, paths                        │
+│                    updates, ports, stats, developer, servers, creds, transfer, deploy, logger,   │
+│                    store, paths                                                                  │
 └──────────────────────────────────────────────┬──────────────────────────────────────────────────┘
-                                               │ spawn / taskkill / netstat / PowerShell
-              httpd.exe · nginx.exe · php-cgi.exe · mysqld.exe · mailpit.exe
+                                               │ spawn / taskkill / netstat / PowerShell  ·  FTP/FTPS/SFTP
+              httpd.exe · nginx.exe · php-cgi.exe · mysqld.exe · mailpit.exe · remote hosting server
 ```
 
 ## Process model
@@ -151,13 +152,40 @@ upload path must ask it for a plan instead of walking a folder itself.
   (never uploads anything). It is available today, before the deployment engine, so the rule is
   visible and testable.
 
-### Live server file transfer & deployment (next phase)
+### Live server file transfer & deployment (Module B / C — built in 0.8.0)
 
-The revised brief's Module B/C — FTP / FTPS / SFTP connections, remote file manager, upload /
-download queue, deployment profiles, preview, file sync with conflict detection, history and
-rollback, optional database migration — will be built as a separate `electron/lib/deploy.js` +
-`ui/js/pages/deploy.js` module on top of these three foundations. Nothing in the Local side will
-import it, and it will consume `deployguard.preflight()` for every upload.
+The Live side lives in four engine modules plus one page. Nothing in the Local side imports them,
+and every upload still goes through `deployguard` (`collectFiles` applies the protected list,
+default exclusions, heavy-folder opt-ins and profile exclusions):
+
+| Module | Responsibility |
+| --- | --- |
+| `electron/lib/creds.js` | Secret vault. Electron `safeStorage` (Windows DPAPI, per user) with an AES-256-GCM fallback outside Electron. Stored blobs are `{ v, alg, data }` — plain passwords / keys never reach `usr/servers.json` or the renderer |
+| `electron/lib/servers.js` | Connection store (`usr/servers.json`): FTP / FTPS / SFTP records, validation, duplicate, `keepSecret` edits, host change clears the trusted fingerprint, public records strip secrets (`hasPassword` / `hasKey` flags only) |
+| `electron/lib/transfer.js` | Protocol adapters. FTP/FTPS via `basic-ftp` (explicit AUTH TLS on 21, implicit on 990, `rejectUnauthorized: true` — a TLS failure is an error, never a downgrade to plain FTP); SFTP via `ssh2-sftp-client` with `hostHash: 'sha256'` and a host-key verifier: first connection records the fingerprint (TOFU), every later connection must match. Friendly error messages for refused / timeout / auth / TLS / host key |
+| `electron/lib/deploy.js` | Deployment engine: profiles (`usr/deploy-profiles.json`), history (`usr/deploy-history.json`, last 100), preview plan (`plan`), snapshot + upload + verify (`deploy`), rollback, remote browser operations, live → local download. Jobs emit `progress` through `services.emit('progress', …)` |
+| `ui/js/pages/deploy.js` | **File Transfer & Deployment** page — tabs Server Connections · Remote Browser · Deploy · History |
+
+Rules the engine enforces (not just the UI):
+
+- **Preview first, confirm always.** `deploy.run` throws `CONFIRM_REQUIRED` without `confirm: true`
+  (and the production environment additionally demands it even when called directly).
+- **Snapshot before overwrite.** Every file a deployment will replace or delete is downloaded into
+  `data/backups/deploy/<deployId>/files/` + `manifest.json` **before** the first upload; if that
+  fails the deployment stops. `deploy.rollback` restores those files, deletes the files the
+  deployment created, and removes sub-folders that became empty (non-recursive rmdir only — a
+  folder that still has other files is never touched).
+- **Verify after upload.** The remote directory is re-walked and the uploaded files' sizes
+  compared; mismatches are recorded on the history record (`verified`, `mismatches`).
+- **Modes.** `incremental` = new + modified (size differs, or local mtime is newer than remote by
+  more than 60 s); `full` = every file. `deleteRemoved` is an explicit opt-in per profile.
+- **Protected files can never be uploaded**, not even through the remote browser's file upload
+  (`deploy.remote.upload` refuses `.env`, keys, token files). The connection dialog offers FTP only
+  with a visible unencrypted warning; FTPS and SFTP are recommended.
+
+Deliberately still open from the brief: two-way sync with conflict resolution (Module E) and
+database migration (Module F). Remote-database migration stays a separate future module — the Live
+page never touches local databases.
 
 ## Configuration generation
 
@@ -187,6 +215,10 @@ hand-edited state. “Reload” re-runs the generator and restarts only the web 
 | `usr/backups/` | `api.js` / `lib/mysql.js` | config backups, database dumps |
 | `data/mysql`, `data/mariadb`, `data/postgresql`, `data/sqlite`, `data/mongodb` | `lib/dbengines.js` | one isolated data folder per database engine |
 | `usr/cache/` | `lib/net.js` | downloaded archives and extraction scratch space |
+| `usr/servers.json` | `lib/servers.js` | live server connections; passwords / private keys / passphrases only as `creds.js` blobs, plus the trusted SFTP host-key fingerprint |
+| `usr/deploy-profiles.json` | `lib/deploy.js` | deployment profiles (project, server, remote dir, environment, mode, exclusions) |
+| `usr/deploy-history.json` | `lib/deploy.js` | last 100 deployments / rollbacks / downloads with results, failures and snapshot info |
+| `data/backups/deploy/<deployId>/` | `lib/deploy.js` | remote snapshot (`files/` + `manifest.json`) taken before every deployment that replaces or deletes files — used by rollback |
 
 `store.js` merges defaults deeply, strips a UTF-8 BOM and writes atomically (`.tmp` + rename), so a
 crash mid-write cannot corrupt the settings.
@@ -203,6 +235,13 @@ crash mid-write cannot corrupt the settings.
   tools through the generated config / process arguments, never printed into logs.
 - Secrets detected in projects (`.env`, keys, token files) are never read into UI payloads — only
   their names and reasons.
+- Live server credentials (passwords, SSH private keys, passphrases) are encrypted at rest by
+  `lib/creds.js` — Electron `safeStorage` (Windows DPAPI, per logged-in user) or AES-256-GCM
+  outside Electron — and are never returned to the renderer (`hasPassword` / `hasKey` flags only),
+  never logged, and never written to the activity log. Logging into a server always verifies the
+  transport identity: SFTP host keys are pinned on first use (TOFU fingerprint), FTPS certificates
+  must validate (`rejectUnauthorized: true`); plain FTP is only used when the user explicitly picks
+  it, with a warning.
 
 ## Licensing & Premium
 
@@ -233,3 +272,7 @@ copy. It is how UI regressions in this project are caught.
 _Revised 2026-12-25 (0.7.0): renderer description corrected to the vanilla `ui/` structure; added
 the Local-vs-Live rule and the three architecture principles (engine isolation, project-to-database
 mapping, deployment environment protection)._
+
+_Revised 2026-12-25 (0.8.0): Live Server File Transfer & Deployment built — creds, servers,
+transfer (FTP / FTPS / SFTP), deploy (profiles, preview plan, snapshot, verify, rollback, remote
+browser, download) and the File Transfer & Deployment page; state files and security notes added._

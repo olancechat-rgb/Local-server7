@@ -127,13 +127,26 @@ are two strictly separated worlds (`docs/ARCHITECTURE.md`), built on three princ
       `node_modules`, caches, logs), large-folder flags (`vendor`, `dist`, `build`), bounded
       preflight with production-`.env` and remote-DB-host warnings; shown in Sites → Project
       settings → Deployment safety (0.7.0)
-- [ ] **Live Server File Transfer** (Module B) — FTP / FTPS / SFTP connections, encrypted credential
-      store, Test Connection, remote file manager, upload / download with progress, pause / resume /
-      cancel / retry, conflict handling
-- [ ] **Deployment engine** (Module C) — project → server mapping, local backup before deploy,
-      preview / file list, deployment profiles (include / exclude, `vendor`, build output),
-      deployment history with success / failed / rolled-back, rollback to a previous deployment,
-      optional database migration on deploy
+- [x] **Live Server File Transfer** (Module B) — FTP / FTPS / SFTP connections, encrypted credential
+      store, Test Connection, remote file manager, upload / download with progress (0.8.0):
+      `electron/lib/creds.js` (safeStorage DPAPI / AES-256-GCM), `servers.js` (connection store,
+      secrets never returned), `transfer.js` (FTPS with certificate verification, SFTP host-key
+      pinning TOFU, plain FTP with warning). **File Transfer & Deployment** page → Server
+      Connections + Remote Browser (browse, new folder, upload files, download file/folder, rename,
+      delete, copy path). Upload / download run as live-progress jobs with cancel; protected files
+      (`.env`, keys…) can never be uploaded. Still open: pause / resume, conflict handling, transfer
+      queue across multiple files
+- [x] **Deployment engine** (Module C) — project → server mapping, preview plan, deployment profiles
+      (mode full / incremental, `vendor` + build output opt-in, extra exclusions, delete removed
+      opt-in), remote snapshot before overwrite, upload with progress, post-upload size
+      verification, deployment history (success / failed / cancelled / rolled back), rollback to a
+      previous deployment and live → local download (0.8.0, `electron/lib/deploy.js`). Production
+      deployments need explicit confirmation; staging → production is the environment switch on a
+      profile. Still open: optional database migration on deploy (separate future module),
+      two-way sync with conflict resolution (Module E)
+- [ ] **Two-way file sync** (Module E) — checksum comparison, conflict detection (keep local / keep
+      remote / compare / save both), optional auto sync (default off) — planned on top of the
+      `deploy.js` plan engine
 - [ ] **Advanced Database tools** (Module A remainder) — database wizard flow from Dashboard,
       users & permissions (create user, grant, change password, drop user), import / export
       (SQL, CSV, JSON, Excel), advanced backup & restore, database migration between servers
@@ -150,10 +163,9 @@ are two strictly separated worlds (`docs/ARCHITECTURE.md`), built on three princ
       framework installation wizard, developer notes, website account integration, cloud sync
 
 ## 4. Order of execution
-1. Phase G deployment core (FTP/FTPS/SFTP + preview + profiles + history/rollback) — the heart of
-   the revised architecture.
-2. Phase G remainder (DB users/import-export, notification centre, Quick Access Center, licence
-   pages).
+1. ~~Phase G deployment core (FTP/FTPS/SFTP + preview + profiles + history/rollback)~~ — shipped in 0.8.0.
+2. Phase G remainder (two-way sync + conflict handling, DB users/import-export, notification
+   centre, Quick Access Center, licence pages).
 3. Phase B cloud (portal, licence server, payments, Super Admin).
 4. Phase D code-signing + website.
 5. Everything else.

@@ -27,6 +27,8 @@ const premium = require('./lib/premium')
 const dbengines = require('./lib/dbengines')
 const deployguard = require('./lib/deployguard')
 const projectdb = require('./lib/projectdb')
+const serversLib = require('./lib/servers')
+const deployLib = require('./lib/deploy')
 const toolkit = require('./lib/toolkit')
 const uninstall = require('./lib/uninstall')
 const certs = require('./lib/certs')
@@ -584,6 +586,34 @@ const handlers = {
     const site = sitesLib.list().find((x) => x.name === name)
     if (!site) throw new Error('Unknown project: ' + name)
     return { site: site.name, domain: site.domain, ...deployguard.preflight(site.dir) }
+  },
+  /* ------------------------------------------------ live server: connections */
+  'servers.list': async () => ({ connections: serversLib.list(), secured: require('./lib/creds').secured(), protocols: serversLib.PROTOCOLS }),
+  'servers.save': async (input) => serversLib.save(input || {}),
+  'servers.remove': async ({ id } = {}) => serversLib.remove(id),
+  'servers.duplicate': async ({ id } = {}) => serversLib.duplicate(id),
+  'servers.test': async ({ id, trustNewKey } = {}) => deployLib.testConnection(id, { trustNewKey }),
+  /* ------------------------------------------------ live server: deployment */
+  'deploy.profiles': async () => ({ profiles: deployLib.listProfiles(), history: deployLib.historyList(), active: deployLib.active() }),
+  'deploy.profileSave': async (input) => deployLib.saveProfile(input || {}),
+  'deploy.profileDelete': async ({ id } = {}) => deployLib.deleteProfile(id),
+  'deploy.plan': async (input) => deployLib.plan(input || {}),
+  'deploy.run': async (input) => deployLib.deploy(input || {}),
+  'deploy.rollback': async ({ id, confirm } = {}) => deployLib.rollback(id, { confirm }),
+  'deploy.history': async () => ({ history: deployLib.historyList(), active: deployLib.active() }),
+  'deploy.cancel': async ({ jobId } = {}) => deployLib.cancel(jobId),
+  'deploy.remote.list': async (args) => deployLib.listRemote(args || {}),
+  'deploy.remote.mkdir': async (args) => deployLib.mkdirRemote(args || {}),
+  'deploy.remote.remove': async (args) => deployLib.removeRemote(args || {}),
+  'deploy.remote.rename': async (args) => deployLib.renameRemote(args || {}),
+  'deploy.remote.upload': async (args) => deployLib.uploadFiles(args || {}),
+  'deploy.remote.download': async (args) => deployLib.downloadRemote(args || {}),
+  'deploy.downloadProject': async (args) => deployLib.downloadProject(args || {}),
+  'dialog.pickFiles': async ({ title, filters } = {}) => {
+    const { dialog, BrowserWindow } = require('electron')
+    const win = BrowserWindow.getAllWindows()[0]
+    const res = await dialog.showOpenDialog(win, { title: title || 'Select files', properties: ['openFile', 'multiSelections'], filters: filters || undefined })
+    return { canceled: res.canceled, files: res.canceled ? [] : res.filePaths }
   },
   'deploy.guardCheck': async ({ rel } = {}) => ({
     protected: deployguard.protectedReason(rel || '') || null,

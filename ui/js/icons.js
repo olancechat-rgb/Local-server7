@@ -461,6 +461,7 @@ ${[
   S('w-close-sm', `<path d="M3 3 L13 13 M13 3 L3 13" stroke="#0d0d0d" stroke-width="2.4" stroke-linecap="round"/>`, '0 0 16 16'),
   S('chev', `<path d="M9 5 L17 16 L9 27" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`),
   S('chev-d', `<path d="M5 9 L16 17 L27 9" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`),
+  S('chev-u', `<path d="M5 23 L16 13 L27 23" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`),
   S('power', `
     <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M16 3.6 V15"/><path d="M8.4 8.2 a11 11 0 1 0 15.2 0"/></g>
   `),
@@ -484,6 +485,12 @@ ${[
     <defs><linearGradient id="i-dl-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fcbff"/><stop offset="1" stop-color="#1958b3"/></linearGradient></defs>
     <path d="M16 4 V19.4" fill="none" stroke="url(#i-dl-g)" stroke-width="3.6" stroke-linecap="round"/>
     <path d="M9.4 14 L16 21.2 L22.6 14 Z" fill="#2d7fe0" stroke="#15479a" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M5.4 22.6 V26 a1.6 1.6 0 0 0 1.6 1.6 h18 a1.6 1.6 0 0 0 1.6 -1.6 v-3.4" fill="none" stroke="#4c5a6c" stroke-width="2.4" stroke-linecap="round"/>
+  `),
+  S('upload', `
+    <defs><linearGradient id="i-up-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9be7a0"/><stop offset="1" stop-color="#1f8f4a"/></linearGradient></defs>
+    <path d="M16 22 V7.6" fill="none" stroke="url(#i-up-g)" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M9.4 12.6 L16 5.4 L22.6 12.6 Z" fill="#2fa85c" stroke="#156b36" stroke-width="1.2" stroke-linejoin="round"/>
     <path d="M5.4 22.6 V26 a1.6 1.6 0 0 0 1.6 1.6 h18 a1.6 1.6 0 0 0 1.6 -1.6 v-3.4" fill="none" stroke="#4c5a6c" stroke-width="2.4" stroke-linecap="round"/>
   `),
   S('key', `

@@ -86,6 +86,35 @@ Ids: `apache`, `nginx`, `mysql`, `phpfcgi`, `mailpit`.
 | `deploy.guard` | `{ name }` | `deployguard.preflight(site.dir)`: `{ uploadable, uploadableBytes, excluded, excludedSample, sensitive[{file,reason}], heavy, warnings, env, safe }` — never uploads anything |
 | `deploy.guardCheck` | `{ rel }` | `{ protected, excluded }` — why a project-relative path is protected / excluded by default |
 
+## Live server connections, file transfer & deployment
+
+Strictly the Live side: nothing here reads or writes local databases; local files are only read
+(plan / deploy) or written when the user explicitly downloads from the server.
+
+| Method | Arguments | Returns |
+| --- | --- | --- |
+| `servers.list` | — | `{ connections: [{ id, name, host, port, protocol, username, authMethod, keySource, keyPath, remoteDir, timeout, fingerprint, hasPassword, hasKey, hasPassphrase, insecure, lastTest:{at,ok,message}, createdAt, updatedAt }], secured, protocols }` — passwords / keys / passphrases are never returned |
+| `servers.save` | `{ id?, name, host, protocol, port, username, authMethod, keySource?, keyPath?, privateKey?, passphrase?, password?, remoteDir, timeout, keepSecret? }` | saved public record. Secrets are encrypted with Electron safeStorage (DPAPI) or an AES-256-GCM local key; `keepSecret: true` on edit keeps the stored password/key when the field is left blank. Changing the host clears the trusted SFTP fingerprint |
+| `servers.remove` | `{ id }` | `{ ok }` — deletes the connection and its secrets; remote files are untouched |
+| `servers.duplicate` | `{ id }` | copy named `<name> copy` |
+| `servers.test` | `{ id }` | `{ ok, message, fingerprint, newFingerprint, remoteDir }` — connects, lists the remote directory and saves `lastTest`; SFTP host keys are trusted on first use (TOFU) and recorded, later connections must match |
+| `deploy.profiles` | — | `{ profiles, history, active }` |
+| `deploy.profileSave` | `{ id?, name, project, serverId, remoteDir, environment, mode, includeVendor, includeBuild, deleteRemoved, extraExcludes }` | saved deployment profile |
+| `deploy.profileDelete` | `{ id }` | `{ ok }` |
+| `deploy.plan` | target or `{ profileId }` | preview only — `{ rows[{rel,size,remoteSize,status new\|modified\|same}], uploads, extra, deletes, newCount, modifiedCount, sameCount, extraCount, uploadCount, deleteCount, totalUploadBytes, sensitive, sensitiveCount, excluded, excludedCount, heavy, truncated, nothingToDo, project, serverName, host, protocol, remoteDir, environment, mode }` |
+| `deploy.run` | target + `{ confirm: true }` (production **requires** confirm) | `{ ok, status, deployed, historyId, record, summary }`; progress over `ls7:progress` with `app:'deploy'`, phase `connecting → planning → backup → upload → delete → verify → done`, `percent`, `done/total`, `bytesDone/bytesTotal`, `speed`, `current`. Takes a remote snapshot of every file it will replace or delete before uploading (`data/backups/deploy/<id>/`), verifies remote sizes after |
+| `deploy.rollback` | `{ id, confirm: true }` | restores every replaced / deleted file from the snapshot, removes the files the deployment created (and folders that are now empty), marks the original deployment `rolledBackAt` |
+| `deploy.history` | — | `{ history, active }` — last 100 deployments / rollbacks / downloads |
+| `deploy.cancel` | `{ jobId }` | cancels a running deploy / rollback / download after the current file |
+| `deploy.remote.list` | `{ serverId, dir }` | `{ ok, exists, dir, parent, entries[{name,type,size,modifiedAt}] }` |
+| `deploy.remote.mkdir` | `{ serverId, dir }` | creates the folder (recursive) |
+| `deploy.remote.remove` | `{ serverId, target, type: 'dir'\|'file' }` | deletes a file or a folder (recursive); the root directory is refused |
+| `deploy.remote.rename` | `{ serverId, from, to }` | rename / move |
+| `deploy.remote.upload` | `{ serverId, remoteDir, localPaths[] }` | uploads picked local files; protected names (`.env`, keys…) are refused |
+| `deploy.remote.download` | `{ serverId, remotePath, destDir }` | downloads a file or a whole folder (structure preserved) into a local folder |
+| `deploy.downloadProject` | `{ serverId, remoteDir, destDir }` | live → local download of a whole remote directory with progress and a history record |
+| `dialog.pickFiles` | `{ title?, filters? }` | `{ canceled, files[] }` multi-file picker (remote browser upload) |
+
 ## MySQL
 
 | Method | Arguments | Returns |
@@ -135,6 +164,7 @@ Ids: `apache`, `nginx`, `mysql`, `phpfcgi`, `mailpit`.
 | `logs.list` | — | log files with sizes |
 | `logs.tail` / `logs.app` | `{ name, lines }` | tail of a service log / the app log |
 | `dialog.pickFolder` | `{ title? }` | native folder picker |
+| `dialog.pickFile` | `{ title?, filters? }` | native single-file picker (also used by the connection dialog to pick an SSH key file) |
 | `window.minimize` / `maximize` / `hide` / `close` | — | frameless window controls |
 
 ## Events pushed to the renderer
@@ -143,7 +173,7 @@ Ids: `apache`, `nginx`, `mysql`, `phpfcgi`, `mailpit`.
 | --- | --- |
 | `ls7:state` | full services snapshot, sent on every status/pid/port change |
 | `ls7:log` | `{ id, line }` — one line of service output |
-| `ls7:progress` | `{ phase: 'download'|'extract'|'done', percent, received, total }` for installs |
+| `ls7:progress` | `{ phase: 'download'|'extract'|'done', percent, received, total }` for installs; deployment jobs add `app: 'deploy'`, `kind: 'deploy'|'rollback'|'download'|'browser-upload'`, `jobId`, `message`, `done/total`, `bytesDone/bytesTotal`, `speed`, `status` |
 
 Note: `ls7:state` is authoritative. `app.bootstrap` also returns a snapshot, but the renderer keeps
 the newest one — a slow bootstrap must never overwrite a newer pushed state (this exact race was a

@@ -85,14 +85,50 @@ for (const entry of ['api.js', 'main.js', 'preload.js', 'lib']) {
 }
 cp(path.join(root, 'dist'), path.join(appDir, 'dist'))
 cp(path.join(root, 'resources'), path.join(appDir, 'resources'))
-// the engine has exactly one external runtime dependency (selfsigned -> node-forge);
-// without it the packaged app silently skips *.test certificate generation and
-// every vhost lands as plain HTTP
-for (const dep of ['selfsigned', 'node-forge']) {
-  const src = path.join(root, 'node_modules', dep)
-  if (fs.existsSync(src)) cp(src, path.join(appDir, 'node_modules', dep))
-  else log('WARNING: node_modules/' + dep + ' missing - SSL certs will not generate')
+// Every production dependency must travel with the app: selfsigned -> node-forge
+// generate the *.test HTTPS certificates, basic-ftp + ssh2-sftp-client (+ ssh2)
+// power live server file transfer & deployment. Walk package.json's
+// "dependencies" closure instead of a hard-coded list so a new dependency can
+// never be silently left out of the packaged build.
+function resolveDepDir (name, fromDir) {
+  let d = fromDir
+  for (;;) {
+    const cand = path.join(d, 'node_modules', name)
+    if (fs.existsSync(path.join(cand, 'package.json'))) return cand
+    if (d === root || path.dirname(d) === d) break
+    d = path.dirname(d)
+  }
+  const top = path.join(root, 'node_modules', name)
+  return fs.existsSync(path.join(top, 'package.json')) ? top : null
 }
+function collectProdDeps () {
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+  const found = new Map()
+  const missing = []
+  const queue = Object.keys(pkgJson.dependencies || {}).map((name) => ({ name, from: root, optional: false }))
+  while (queue.length) {
+    const { name, from, optional } = queue.shift()
+    // TypeScript type packages (@types/*) are never loaded at runtime
+    if (found.has(name) || name.startsWith('@types/')) continue
+    const dir = resolveDepDir(name, from)
+    if (!dir) { if (!optional) missing.push(name); continue }
+    found.set(name, dir)
+    const pj = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
+    for (const dep of Object.keys(pj.dependencies || {})) queue.push({ name: dep, from: dir, optional: false })
+    for (const dep of Object.keys(pj.optionalDependencies || {})) queue.push({ name: dep, from: dir, optional: true })
+  }
+  return { found, missing }
+}
+const { found: prodDeps, missing: missingDeps } = collectProdDeps()
+fs.mkdirSync(path.join(appDir, 'node_modules'), { recursive: true })
+for (const [name, dir] of prodDeps) {
+  const dest = path.join(appDir, 'node_modules', ...name.split('/'))
+  fs.mkdirSync(path.dirname(dest), { recursive: true })
+  cp(dir, dest)
+}
+log(`bundled ${prodDeps.size} production dependencies: ${Array.from(prodDeps.keys()).sort().join(', ')}`)
+for (const m of missingDeps) log('WARNING: production dependency ' + m + ' is not installed - the packaged app may miss a feature')
+if (!prodDeps.has('selfsigned') || !prodDeps.has('node-forge')) log('WARNING: selfsigned/node-forge missing - SSL certificates will not generate')
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 delete pkg.devDependencies
 delete pkg.scripts

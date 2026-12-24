@@ -196,4 +196,148 @@ function preflight (dir, opts = {}) {
   return out
 }
 
-module.exports = { preflight, protectedReason, excludeReason, readEnv, PROTECTED_NAMES, EXCLUDED_DIRS, EXCLUDED_PATHS, HEAVY_DIRS }
+/* ------------------------------------------------------------ full walk --- */
+
+/** Simple glob → RegExp: `*` any chars except slash, `**` any, `?` one char. */
+function globToRegex (pattern) {
+  let p = String(pattern || '').trim().replace(/\\/g, '/').replace(/^\.?\//, '')
+  if (!p) return null
+  let re = ''
+  for (let i = 0; i < p.length; i++) {
+    const ch = p[i]
+    if (ch === '*') {
+      if (p[i + 1] === '*') { re += '.*'; i++ } else re += '[^/]*'
+    } else if (ch === '?') re += '[^/]'
+    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+  }
+  return new RegExp('^' + re + '$', 'i')
+}
+
+/** Does a project-relative path match one of the profile's exclusion patterns? */
+function matchesExtra (rel, patterns) {
+  if (!patterns || !patterns.length) return null
+  const clean = String(rel).replace(/\\/g, '/')
+  for (const raw of patterns) {
+    const pat = String(raw || '').trim()
+    if (!pat) continue
+    // a plain folder name (vendor, cache, uploads) excludes the whole folder
+    if (!/[*?]/.test(pat) && !pat.includes('/')) {
+      if (clean === pat || clean.startsWith(pat + '/')) return pat
+      continue
+    }
+    const re = globToRegex(pat)
+    if (!re) continue
+    if (re.test(clean)) return pat
+    if (pat.endsWith('/') && clean.startsWith(pat)) return pat
+  }
+  return null
+}
+
+/**
+ * Enumerate every file a deployment would consider, applying the protected
+ * list, the default exclusions and the profile's own options. Bounded by
+ * maxFiles and a time budget; `truncated` says the walk stopped early.
+ */
+function collectFiles (dir, opts = {}) {
+  const {
+    extraExcludes = [],
+    includeVendor = false,
+    includeBuild = false,
+    maxFiles = 20000,
+    timeBudgetMs = 15000,
+  } = opts
+  const started = Date.now()
+  const files = []
+  const excluded = []
+  const sensitive = []
+  const heavy = []
+  let excludedCount = 0
+  let sensitiveCount = 0
+  let truncated = false
+  let totalBytes = 0
+
+  if (!fs.existsSync(dir)) {
+    return { files, excluded, excludedCount, sensitive, sensitiveCount, heavy, truncated: false, totalBytes: 0, exists: false }
+  }
+
+  const walk = (current, relBase) => {
+    if (files.length >= maxFiles || Date.now() - started > timeBudgetMs) { truncated = true; return }
+    let entries = []
+    try { entries = fs.readdirSync(current, { withFileTypes: true }) } catch { return }
+    for (const entry of entries) {
+      if (files.length >= maxFiles || Date.now() - started > timeBudgetMs) { truncated = true; return }
+      const rel = relBase ? `${relBase}/${entry.name}` : entry.name
+      const abs = path.join(current, entry.name)
+      if (entry.isDirectory()) {
+        const pReason = protectedReason(rel + '/x')
+        if (pReason) {
+          sensitiveCount++
+          if (sensitive.length < 50) sensitive.push({ file: rel + '/', reason: pReason })
+          continue
+        }
+        const isVendor = rel === 'vendor'
+        const isBuild = HEAVY_DIRS.includes(rel) && rel !== 'vendor'
+        if (isVendor && !includeVendor) {
+          excludedCount++
+          if (excluded.length < 30) excluded.push({ file: rel + '/', reason: 'Large folder — include vendor from the deployment profile if the server needs it' })
+          continue
+        }
+        if (isBuild && !includeBuild) {
+          excludedCount++
+          if (excluded.length < 30) excluded.push({ file: rel + '/', reason: 'Build output — include build folders from the deployment profile if the server needs them' })
+          continue
+        }
+        const ex = excludeReason(rel + '/x')
+        if (ex) {
+          excludedCount++
+          if (excluded.length < 30) excluded.push({ file: rel + '/', reason: ex })
+          continue
+        }
+        const extra = matchesExtra(rel + '/', extraExcludes) || matchesExtra(rel, extraExcludes)
+        if (extra) {
+          excludedCount++
+          if (excluded.length < 30) excluded.push({ file: rel + '/', reason: `Profile exclusion (${extra})` })
+          continue
+        }
+        if (HEAVY_DIRS.includes(rel)) {
+          let n = 0
+          try {
+            const count = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) count(path.join(d, e.name)); else n++ } }
+            count(abs)
+          } catch {}
+          heavy.push({ dir: rel, files: n })
+        }
+        walk(abs, rel)
+        continue
+      }
+      if (!entry.isFile()) continue
+      const pReason = protectedReason(rel)
+      if (pReason) {
+        sensitiveCount++
+        if (sensitive.length < 50) sensitive.push({ file: rel, reason: pReason })
+        continue
+      }
+      const ex = excludeReason(rel)
+      if (ex) {
+        excludedCount++
+        if (excluded.length < 30) excluded.push({ file: rel, reason: ex })
+        continue
+      }
+      const extra = matchesExtra(rel, extraExcludes)
+      if (extra) {
+        excludedCount++
+        if (excluded.length < 30) excluded.push({ file: rel, reason: `Profile exclusion (${extra})` })
+        continue
+      }
+      let st = null
+      try { st = fs.statSync(abs) } catch { continue }
+      totalBytes += st.size
+      files.push({ rel, abs, size: st.size, mtimeMs: Math.round(st.mtimeMs) })
+    }
+  }
+  walk(dir, '')
+
+  return { files, excluded, excludedCount, sensitive, sensitiveCount, heavy, truncated, totalBytes, exists: true }
+}
+
+module.exports = { preflight, protectedReason, excludeReason, readEnv, collectFiles, matchesExtra, globToRegex, PROTECTED_NAMES, EXCLUDED_DIRS, EXCLUDED_PATHS, HEAVY_DIRS }
