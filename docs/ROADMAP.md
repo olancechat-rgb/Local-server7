@@ -142,11 +142,17 @@ are two strictly separated worlds (`docs/ARCHITECTURE.md`), built on three princ
       verification, deployment history (success / failed / cancelled / rolled back), rollback to a
       previous deployment and live → local download (0.8.0, `electron/lib/deploy.js`). Production
       deployments need explicit confirmation; staging → production is the environment switch on a
-      profile. Still open: optional database migration on deploy (separate future module),
-      two-way sync with conflict resolution (Module E)
-- [ ] **Two-way file sync** (Module E) — checksum comparison, conflict detection (keep local / keep
-      remote / compare / save both), optional auto sync (default off) — planned on top of the
-      `deploy.js` plan engine
+      profile. Still open: optional database migration on deploy (separate future module)
+- [x] **Two-way file sync** (Module E) — `electron/lib/sync.js` + **File Transfer & Deployment**
+      page → Sync tab (0.9.0): compares a local project with a live folder (size → mtime → baseline
+      → SHA-256), modes Two-Way Sync / Local → Live / Live → Local, preview tiles + filters +
+      per-file actions, conflict detection (both-modified, both-new, deleted-remote-modified-local,
+      deleted-local-modified-remote) that never overwrites without a choice — Keep local / Keep
+      remote / Save both (server copy saved as `<name>.remote.<ext>`) / Skip / Resolve all /
+      **Compare** dialog with checksums and a line diff; deletion propagation opt-in; both-sides
+      snapshot into `data/backups/sync/<id>/` before any write, verify pass, undo from History
+      (restores files + baseline); sync profiles with optional automatic background sync (default
+      off, interval 5–1440 min, never resolves conflicts); history records for sync + undo
 - [ ] **Advanced Database tools** (Module A remainder) — database wizard flow from Dashboard,
       users & permissions (create user, grant, change password, drop user), import / export
       (SQL, CSV, JSON, Excel), advanced backup & restore, database migration between servers
@@ -164,8 +170,8 @@ are two strictly separated worlds (`docs/ARCHITECTURE.md`), built on three princ
 
 ## 4. Order of execution
 1. ~~Phase G deployment core (FTP/FTPS/SFTP + preview + profiles + history/rollback)~~ — shipped in 0.8.0.
-2. Phase G remainder (two-way sync + conflict handling, DB users/import-export, notification
-   centre, Quick Access Center, licence pages).
+2. Phase G remainder (DB users/import-export, notification centre, Quick Access Center, licence
+   pages).
 3. Phase B cloud (portal, licence server, payments, Super Admin).
 4. Phase D code-signing + website.
 5. Everything else.

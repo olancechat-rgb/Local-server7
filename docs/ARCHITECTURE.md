@@ -19,8 +19,8 @@ no database of its own and no registry footprint — the portable folder is the 
 │ electron/api.js    one dispatch table: method → engine module                                     │
 │ electron/lib/…     services (supervisor), mysql, dbengines, projectdb, deployguard, sites,       │
 │                    hosts, certs, configs, discovery, php, phpmyadmin, versions, apps, premium,   │
-│                    updates, ports, stats, developer, servers, creds, transfer, deploy, logger,   │
-│                    store, paths                                                                  │
+│                    updates, ports, stats, developer, servers, creds, transfer, deploy, sync,     │
+│                    logger, store, paths                                                          │
 └──────────────────────────────────────────────┬──────────────────────────────────────────────────┘
                                                │ spawn / taskkill / netstat / PowerShell  ·  FTP/FTPS/SFTP
               httpd.exe · nginx.exe · php-cgi.exe · mysqld.exe · mailpit.exe · remote hosting server
@@ -152,9 +152,9 @@ upload path must ask it for a plan instead of walking a folder itself.
   (never uploads anything). It is available today, before the deployment engine, so the rule is
   visible and testable.
 
-### Live server file transfer & deployment (Module B / C — built in 0.8.0)
+### Live server file transfer, deployment & two-way sync (Modules B / C — 0.8.0, Module E — 0.9.0)
 
-The Live side lives in four engine modules plus one page. Nothing in the Local side imports them,
+The Live side lives in five engine modules plus one page. Nothing in the Local side imports them,
 and every upload still goes through `deployguard` (`collectFiles` applies the protected list,
 default exclusions, heavy-folder opt-ins and profile exclusions):
 
@@ -164,7 +164,8 @@ default exclusions, heavy-folder opt-ins and profile exclusions):
 | `electron/lib/servers.js` | Connection store (`usr/servers.json`): FTP / FTPS / SFTP records, validation, duplicate, `keepSecret` edits, host change clears the trusted fingerprint, public records strip secrets (`hasPassword` / `hasKey` flags only) |
 | `electron/lib/transfer.js` | Protocol adapters. FTP/FTPS via `basic-ftp` (explicit AUTH TLS on 21, implicit on 990, `rejectUnauthorized: true` — a TLS failure is an error, never a downgrade to plain FTP); SFTP via `ssh2-sftp-client` with `hostHash: 'sha256'` and a host-key verifier: first connection records the fingerprint (TOFU), every later connection must match. Friendly error messages for refused / timeout / auth / TLS / host key |
 | `electron/lib/deploy.js` | Deployment engine: profiles (`usr/deploy-profiles.json`), history (`usr/deploy-history.json`, last 100), preview plan (`plan`), snapshot + upload + verify (`deploy`), rollback, remote browser operations, live → local download. Jobs emit `progress` through `services.emit('progress', …)` |
-| `ui/js/pages/deploy.js` | **File Transfer & Deployment** page — tabs Server Connections · Remote Browser · Deploy · History |
+| `electron/lib/sync.js` | Two-way sync engine (Module E): sync profiles (`usr/sync-profiles.json`), last-synced baseline (`usr/sync-state.json`, keyed `project\|serverId\|remoteDir`), checksum comparison plan, conflict detection + resolutions, both-sides snapshot (`data/backups/sync/<jobId>/`), apply + verify, undo (`rollbackSync` — restores files and the baseline), file compare data (`compareFiles`), optional background auto sync (one pass per minute, per-profile interval, default off, never resolves conflicts). Reuses `deployguard.collectFiles`, `transfer.walkRemote` and the deployment history |
+| `ui/js/pages/deploy.js` | **File Transfer & Deployment** page — tabs Server Connections · Remote Browser · Deploy · Sync · History |
 
 Rules the engine enforces (not just the UI):
 
@@ -183,9 +184,25 @@ Rules the engine enforces (not just the UI):
   (`deploy.remote.upload` refuses `.env`, keys, token files). The connection dialog offers FTP only
   with a visible unencrypted warning; FTPS and SFTP are recommended.
 
-Deliberately still open from the brief: two-way sync with conflict resolution (Module E) and
-database migration (Module F). Remote-database migration stays a separate future module — the Live
-page never touches local databases.
+- **Two-way sync (0.9.0).** `sync.plan` only compares (size → mtime tolerance → baseline →
+  SHA-256) and changes nothing; `sync.run` requires `confirm: true` (only the background auto pass
+  skips the prompt). A file changed on both sides is a **conflict** and is never overwritten
+  without a choice — unresolved conflicts stay untouched; `resolutions` maps a conflict to
+  `local`, `remote`, `both` (the server copy is downloaded next to it as `<name>.remote.<ext>`,
+  then the local file is uploaded) or `skip`. Deletions only propagate with the
+  `propagateDeletes` opt-in and only for files known to the baseline, so un-synced files are
+  never deleted. Before any write both sides are snapshotted into
+  `data/backups/sync/<jobId>/` (remote copies, local copies, `manifest.json` — also written for
+  cancelled / partial runs). `sync.rollback` restores remote + local files, removes the files and
+  siblings the sync created, marks the record `rolledBackAt` and puts the baseline back (conflict
+  rows lose their entry; touched remote rows get `remoteMtime: null` so a one-sided change stays
+  a plain upload / download). The baseline is keyed by `project|serverId|remoteDir`, not by
+  profile, so two profiles pointing at the same target share it. Automatic sync runs at most once
+  a minute, only for profiles with `autoSync` (default off), never resolves conflicts and never
+  writes history for a no-op.
+
+Deliberately still open from the brief: database migration (Module F). Remote-database migration
+stays a separate future module — the Live page never touches local databases.
 
 ## Configuration generation
 
@@ -219,6 +236,9 @@ hand-edited state. “Reload” re-runs the generator and restarts only the web 
 | `usr/deploy-profiles.json` | `lib/deploy.js` | deployment profiles (project, server, remote dir, environment, mode, exclusions) |
 | `usr/deploy-history.json` | `lib/deploy.js` | last 100 deployments / rollbacks / downloads with results, failures and snapshot info |
 | `data/backups/deploy/<deployId>/` | `lib/deploy.js` | remote snapshot (`files/` + `manifest.json`) taken before every deployment that replaces or deletes files — used by rollback |
+| `usr/sync-profiles.json` | `lib/sync.js` | sync profiles: project ↔ server + folder, mode (`two-way` / `to-live` / `to-local`), options, `autoSync` (default off) + `autoIntervalMin`, last sync time |
+| `usr/sync-state.json` | `lib/sync.js` | last-synced baseline per `project\|serverId\|remoteDir`: per-file size, local mtime, SHA-256 and remote size + mtime — drives changed / conflict detection |
+| `data/backups/sync/<jobId>/` | `lib/sync.js` | both-sides snapshot before a sync (`remote/<rel>`, `local/<rel>`, `manifest.json`) — used by undo |
 
 `store.js` merges defaults deeply, strips a UTF-8 BOM and writes atomically (`.tmp` + rename), so a
 crash mid-write cannot corrupt the settings.
@@ -242,6 +262,10 @@ crash mid-write cannot corrupt the settings.
   transport identity: SFTP host keys are pinned on first use (TOFU fingerprint), FTPS certificates
   must validate (`rejectUnauthorized: true`); plain FTP is only used when the user explicitly picks
   it, with a warning.
+- Two-way sync never resolves conflicts on its own: a file changed on both sides is reported and
+  skipped until the user picks Keep local / Keep remote / Save both / Compare / Skip. Both sides
+  are snapshotted before any overwrite or delete, and any sync can be undone from History.
+  Automatic background sync is off by default.
 
 ## Licensing & Premium
 

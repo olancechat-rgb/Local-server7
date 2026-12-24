@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.9.0 - 2026-12-25
+
+### Added
+- **Sync tab** on the File Transfer & Deployment page (Live Server → Transfer & Deploy): two-way
+  file sync between a local project and a live server folder over SFTP / FTPS / FTP
+- Modes: **Two-Way Sync** (both directions), **Local → Live** (upload changes only) and
+  **Live → Local** (download changes only); shared options: include `vendor/`, include build
+  output, propagate deletions (off by default), extra exclusions; protected files (`.env`, SSH
+  keys, token files) are never uploaded and never counted as changes
+- **Compare now** preview: tiles for To upload / To download / Conflicts / Delete on server /
+  Delete locally / Unchanged / Upload size / Download size, file table with status pills and
+  filters (All, Conflicts, Upload, Download, Deletes, Unchanged, Kept one-sided), conflict reason
+  under each conflict row, "Never synced" notice for protected files, excluded list, and a stale
+  warning when the form changes after a comparison
+- **Conflict handling** — a file changed on both sides (or new on both sides, or deleted on one
+  side and edited on the other) is never overwritten without a choice: **Keep local**, **Keep
+  remote**, **Save both** (downloads the server copy next to it as `<name>.remote.<ext>` and
+  uploads the local one), **Skip**, plus resolve-all (Keep local / Keep remote / Keep newer /
+  Skip all) and a **Compare** dialog with checksums and a line-by-line diff
+- Per-file Included / Skipped toggle for normal rows; unresolved conflicts are skipped and stay
+  untouched
+- **Always snapshotted first**: before any upload, download or delete both sides are saved to
+  `data/backups/sync/<jobId>/` (remote copies, local copies, `manifest.json`); apply runs with
+  live progress (connect → compare → snapshot → apply → verify) and a Cancel button; a sync
+  cancelled mid-way stays undoable
+- **Undo from History**: sync records show uploaded / downloaded / saved both / deleted counts, a
+  verified mark, Details dialog and **Rollback** — restores the server and local files from the
+  snapshot, removes files and saved-both copies the sync created, marks the record `rolledBackAt`
+  and puts the baseline back so pending changes reappear as before
+- **Sync profiles**: save a project ↔ server ↔ folder + mode + options as a named profile and pick
+  it again later; optional **automatic background sync** (off by default, per profile every
+  5–1440 min) that applies normal changes, never resolves conflicts and writes no history for a
+  no-op
+- Checksum comparison (size → modified time → last-synced baseline → SHA-256) so unchanged files
+  are not re-uploaded; deletions are detected (kept and listed unless propagation is switched on,
+  and only files in the baseline are ever deleted)
+- History and Details updated for `sync` and `sync-rollback` records
+- New API surface (`sync.profiles`, `sync.profileSave`, `sync.profileDelete`, `sync.plan`,
+  `sync.run`, `sync.rollback`, `sync.cancel`, `sync.compare`) documented in `docs/API.md`;
+  `docs/ARCHITECTURE.md` describes the sync engine, state files and safety rules; ROADMAP Phase G
+  marks Module E as shipped
+
+### Fixed
+- The Sync and Deploy forms no longer keep an empty server after the first connection is added —
+  Refresh picks up the new server and its remote directory
+- A finished job box is cleared when a new preview / comparison starts, and sync jobs only show
+  their progress box on the Sync tab (no stale "Done" box above a fresh preview)
+
 ## 0.8.0 - 2026-12-25
 
 ### Added

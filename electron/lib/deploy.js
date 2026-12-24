@@ -245,6 +245,14 @@ function pushHistory (rec) {
 
 function backupDirOf (id) { return path.join(paths.backups, 'deploy', id) }
 
+/** Mark a history record as rolled back (used by deploy rollback and sync undo). */
+function markRolledBack (deployId, byId) {
+  const all = historyStore.get('deployments', []) || []
+  const orig = all.find((h) => h.id === deployId)
+  if (orig) { orig.rolledBackAt = Date.now(); orig.rolledBackBy = byId; historyStore.set('deployments', all) }
+  return orig || null
+}
+
 /* ------------------------------------------------------------- snapshot --- */
 
 async function takeSnapshot (job, session, target, plan) {
@@ -828,4 +836,5 @@ module.exports = {
   listProfiles, saveProfile, deleteProfile,
   plan, deploy, rollback, historyList, historyGet, cancel, active,
   listRemote, mkdirRemote, removeRemote, renameRemote, uploadFiles, downloadRemote, downloadProject, testConnection,
+  addHistory: pushHistory, markRolledBack,
 }

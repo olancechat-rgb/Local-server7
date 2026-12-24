@@ -115,6 +115,19 @@ Strictly the Live side: nothing here reads or writes local databases; local file
 | `deploy.downloadProject` | `{ serverId, remoteDir, destDir }` | live → local download of a whole remote directory with progress and a history record |
 | `dialog.pickFiles` | `{ title?, filters? }` | `{ canceled, files[] }` multi-file picker (remote browser upload) |
 
+### Two-way sync (Module E)
+
+| Method | Arguments | Returns |
+| --- | --- | --- |
+| `sync.profiles` | — | `{ profiles, active }` — saved sync profiles (`id, name, project, serverId, serverName, host, protocol, remoteDir, mode, includeVendor, includeBuild, propagateDeletes, extraExcludes, autoSync, autoIntervalMin, lastSyncAt, createdAt, updatedAt`) |
+| `sync.profileSave` | `{ id?, name, project, serverId, remoteDir, mode, includeVendor, includeBuild, propagateDeletes, extraExcludes, autoSync, autoIntervalMin }` | saved profile — name required and unique, `autoSync` defaults off, `autoIntervalMin` clamped 5–1440 |
+| `sync.profileDelete` | `{ id }` | `{ ok }` — sync history and the baseline are kept |
+| `sync.plan` | target or `{ profileId }` | preview only, changes nothing — `{ project, serverName, host, protocol, remoteDir, mode, rows[{ rel, status, conflict, conflictReason, localSize, localMtime, remoteSize, remoteMtime }], uploadCount, downloadCount, deleteRemoteCount, deleteLocalCount, conflictCount, sameCount, remoteOnlyCount, localOnlyCount, uploadBytes, downloadBytes, excluded, excludedCount, sensitive, sensitiveCount, heavy, truncated, hasBaseline, baselineAt, nothingToDo, rowsTruncated, totalRows }`. `status`: `upload \| download \| delete-remote \| delete-local \| conflict \| same \| remote-only \| local-only`; `conflict`: `both-modified \| both-new \| deleted-remote-modified-local \| deleted-local-modified-remote` |
+| `sync.run` | target + `{ confirm: true, resolutions? }` (`resolutions[rel]`: `local \| remote \| both \| skip`) | `{ ok, status, message, historyId, record, skippedConflicts, summary }`; `confirm` is required (`CONFIRM_REQUIRED` otherwise). Both sides are snapshotted into `data/backups/sync/<jobId>/` before any write; unresolved conflicts are left untouched; progress over `ls7:progress` with `app:'deploy'`, `kind:'sync'`, phase `connecting → planning → snapshot → apply → verify → done` |
+| `sync.rollback` | `{ id, confirm: true }` | undo a sync from its manifest — `{ ok, status, restoredRemote, restoredLocal, removedRemote, removedLocal, siblingsRemoved, failed, historyId }`; restores remote + local files, removes files (and saved-both copies) the sync created, puts the baseline back, adds a `sync-rollback` history record |
+| `sync.cancel` | `{ jobId }` | cancels a running sync after the current file; a sync cancelled mid-way keeps its manifest and can still be undone from History |
+| `sync.compare` | `{ project, serverId, remoteDir, rel, maxBytes? }` | `{ rel, same, binary, local: { exists, size, hash, truncated, text }, remote: { … } }` — data for the Compare dialog (text capped at `maxBytes`, default 256 KB) |
+
 ## MySQL
 
 | Method | Arguments | Returns |
@@ -173,7 +186,7 @@ Strictly the Live side: nothing here reads or writes local databases; local file
 | --- | --- |
 | `ls7:state` | full services snapshot, sent on every status/pid/port change |
 | `ls7:log` | `{ id, line }` — one line of service output |
-| `ls7:progress` | `{ phase: 'download'|'extract'|'done', percent, received, total }` for installs; deployment jobs add `app: 'deploy'`, `kind: 'deploy'|'rollback'|'download'|'browser-upload'`, `jobId`, `message`, `done/total`, `bytesDone/bytesTotal`, `speed`, `status` |
+| `ls7:progress` | `{ phase: 'download'|'extract'|'done', percent, received, total }` for installs; deployment jobs add `app: 'deploy'`, `kind: 'deploy'|'rollback'|'download'|'browser-upload'|'sync'|'sync-rollback'`, `jobId`, `message`, `done/total`, `bytesDone/bytesTotal`, `speed`, `status` |
 
 Note: `ls7:state` is authoritative. `app.bootstrap` also returns a snapshot, but the renderer keeps
 the newest one — a slow bootstrap must never overwrite a newer pushed state (this exact race was a

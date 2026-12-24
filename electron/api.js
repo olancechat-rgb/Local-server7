@@ -29,6 +29,7 @@ const deployguard = require('./lib/deployguard')
 const projectdb = require('./lib/projectdb')
 const serversLib = require('./lib/servers')
 const deployLib = require('./lib/deploy')
+const syncLib = require('./lib/sync')
 const toolkit = require('./lib/toolkit')
 const uninstall = require('./lib/uninstall')
 const certs = require('./lib/certs')
@@ -609,6 +610,15 @@ const handlers = {
   'deploy.remote.upload': async (args) => deployLib.uploadFiles(args || {}),
   'deploy.remote.download': async (args) => deployLib.downloadRemote(args || {}),
   'deploy.downloadProject': async (args) => deployLib.downloadProject(args || {}),
+  /* ------------------------------------------------ live server: two-way sync */
+  'sync.profiles': async () => ({ profiles: syncLib.listProfiles(), active: syncLib.active() }),
+  'sync.profileSave': async (input) => syncLib.saveProfile(input || {}),
+  'sync.profileDelete': async ({ id } = {}) => syncLib.deleteProfile(id),
+  'sync.plan': async (input) => syncLib.plan(input || {}),
+  'sync.run': async (input) => syncLib.run(input || {}),
+  'sync.rollback': async ({ id, confirm } = {}) => syncLib.rollbackSync(id, { confirm }),
+  'sync.cancel': async ({ jobId } = {}) => syncLib.cancel(jobId),
+  'sync.compare': async (args) => syncLib.compareFiles(args || {}),
   'dialog.pickFiles': async ({ title, filters } = {}) => {
     const { dialog, BrowserWindow } = require('electron')
     const win = BrowserWindow.getAllWindows()[0]

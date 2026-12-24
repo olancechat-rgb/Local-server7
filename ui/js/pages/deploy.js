@@ -1,14 +1,18 @@
 /*
  * File Transfer & Deployment — the Live Server side of Local Server 7.
  *
- * Four tabs:
+ * Five tabs:
  *   Server Connections  FTP / FTPS / SFTP connection manager (secrets are
  *                       stored encrypted and never shown again)
  *   Remote Browser      browse, create folders, upload / download, rename, delete
  *   Deploy              pick a project + server, preview every change
  *                       (new / modified / deleted / excluded / protected),
  *                       confirm, upload with live progress, verify
- *   History             every deployment + rollback with snapshot restore
+ *   Sync                two-way file synchronization: compare both sides
+ *                       (size, date, checksum), conflicts wait for a choice
+ *                       (keep local / keep remote / save both / compare),
+ *                       snapshot both sides, apply, optional auto sync
+ *   History             every deployment, sync, rollback and download
  *
  * This page never touches local databases or local services. Everything it
  * does goes through the chosen remote connection.
@@ -25,14 +29,16 @@ import { pageTop, card, pill, note, emptyBox, btn, wire, fmtDate, withBusy, copy
 let root = null
 let unsub = null
 
-const d = { connections: [], profiles: [], history: [], sites: [], secured: false }
+const d = { connections: [], profiles: [], history: [], sites: [], secured: false, syncProfiles: [] }
 const ui = {
   tab: 'connections',
   // remote browser
   connId: null, path: '/', entries: null, exists: true, loading: false, error: null,
   // deploy
   form: null, plan: null, planError: null, profileId: '', filter: 'all',
-  // running job (deploy / rollback / upload / download)
+  // sync
+  syncForm: null, syncPlan: null, syncPlanError: null, syncProfileId: '', syncFilter: 'all', syncRes: {},
+  // running job (deploy / rollback / upload / download / sync)
   job: null,
 }
 
@@ -75,18 +81,24 @@ function envBadge (env) {
 /* ------------------------------------------------------------ data load --- */
 
 async function refreshData () {
-  const [sv, pv, sites] = await Promise.all([
+  const [sv, pv, sp, sites] = await Promise.all([
     call('servers.list').catch(() => ({ connections: [], secured: false })),
     call('deploy.profiles').catch(() => ({ profiles: [], history: [], active: [] })),
+    call('sync.profiles').catch(() => ({ profiles: [], active: [] })),
     call('sites.list').catch(() => []),
   ])
   d.connections = sv.connections || []
   d.secured = !!sv.secured
   d.profiles = pv.profiles || []
   d.history = pv.history || []
+  d.syncProfiles = sp.profiles || []
   d.sites = (sites || []).filter((s) => s.exists !== false).map((s) => ({ name: s.name, framework: s.framework, domain: s.domain, dir: s.dir }))
   if (ui.connId && !connById(ui.connId)) ui.connId = null
   if (!ui.connId && d.connections.length) { ui.connId = d.connections[0].id; if (!ui.browsed) ui.path = connById(ui.connId).remoteDir || '/' }
+  if (ui.syncProfileId && !d.syncProfiles.some((p) => p.id === ui.syncProfileId)) ui.syncProfileId = ''
+  // A form captured before any connection existed must pick up the default server once one is added
+  if (ui.syncForm && !connById(ui.syncForm.serverId)) ui.syncForm = null
+  if (ui.form && !connById(ui.form.serverId)) ui.form = null
 }
 
 function defaultForm () {
@@ -139,6 +151,7 @@ function tabBar () {
     ['connections', 'Server Connections', 'link', d.connections.length],
     ['browser', 'Remote Browser', 'folder', null],
     ['deploy', 'Deploy', 'upload', null],
+    ['sync', 'Sync', 'restart', null],
     ['history', 'History', 'clock', d.history.length],
   ]
   return `<div class="tabs dpl-tabs">${tabs.map(([id, label, ico, count]) => `<button type="button" class="tab dpl-tab${ui.tab === id ? ' active' : ''}" data-act="tab" data-tab="${id}">${icon(ico)}<span>${esc(label)}</span>${count != null ? `<span class="cnt">${count}</span>` : ''}</button>`).join('')}</div>`
@@ -238,7 +251,7 @@ function browserTab () {
     ico: 'folder',
     title: 'Remote browser',
     right: `<span class="h-sub">${esc((connById(ui.connId) || {}).name || '')}</span>`,
-    body: `${browserToolbar()}<div id="dpl-job">${jobHtml()}</div><div class="dpl-btable">${browserRows()}</div>`,
+    body: `${browserToolbar()}<div id="dpl-job">${isSyncJob(ui.job) ? '' : jobHtml()}</div><div class="dpl-btable">${browserRows()}</div>`,
   })}`
 }
 
@@ -362,10 +375,439 @@ function deployTab () {
     ico: 'upload',
     title: 'Deploy a project',
     right: `<span class="h-sub">local project → live server</span>`,
-    body: `${deployForm()}<div id="dpl-job">${jobHtml()}</div>`,
+    body: `${deployForm()}<div id="dpl-job">${isSyncJob(ui.job) ? '' : jobHtml()}</div>`,
   })}
   ${ui.plan || ui.planError ? card({ ico: 'layers', title: 'Preview', flush: false, body: planHtml() }) : ''}
   ${note('info', 'Every deployment first saves a snapshot of the remote files it is about to replace or delete (<span class="mono">data/backups/deploy/</span>), uploads, then verifies sizes on the server. You can restore that snapshot any time from <b>History → Rollback</b>.', 'shield')}`
+}
+
+/* ------------------------------------------------------------- sync tab --- */
+
+function defaultSyncForm () {
+  const srv = connById(ui.connId) || d.connections[0] || null
+  return {
+    project: d.sites[0] ? d.sites[0].name : '',
+    serverId: srv ? srv.id : '',
+    remoteDir: srv ? srv.remoteDir || '/' : '/',
+    mode: 'two-way',
+    includeVendor: false,
+    includeBuild: false,
+    propagateDeletes: false,
+    extraExcludes: '',
+    autoSync: false,
+    autoIntervalMin: 15,
+  }
+}
+
+function readSyncForm () {
+  const g = (id) => root.querySelector('#' + id)
+  return {
+    project: g('syn-project') ? g('syn-project').value : '',
+    serverId: g('syn-server') ? g('syn-server').value : '',
+    remoteDir: g('syn-rpath') ? g('syn-rpath').value : '/',
+    mode: g('syn-mode') ? g('syn-mode').value : 'two-way',
+    includeVendor: !!(g('syn-vendor') && g('syn-vendor').checked),
+    includeBuild: !!(g('syn-build') && g('syn-build').checked),
+    propagateDeletes: !!(g('syn-delete') && g('syn-delete').checked),
+    extraExcludes: g('syn-excludes') ? g('syn-excludes').value : '',
+    autoSync: !!(g('syn-auto') && g('syn-auto').checked),
+    autoIntervalMin: g('syn-interval') ? Number(g('syn-interval').value) || 15 : 15,
+  }
+}
+
+function syncFormKey (f) {
+  return [f.project, f.serverId, normRemote(f.remoteDir), f.mode, !!f.includeVendor, !!f.includeBuild, !!f.propagateDeletes, String(f.extraExcludes || '').replace(/\s+/g, ' ').trim()].join('|')
+}
+
+function syncPlanMatchesForm (f) {
+  const p = ui.syncPlan
+  if (!p) return false
+  return syncFormKey({
+    project: p.project, serverId: p.serverId, remoteDir: p.remoteDir, mode: p.mode,
+    includeVendor: p.includeVendor, includeBuild: p.includeBuild, propagateDeletes: p.propagateDeletes, extraExcludes: (p.extraExcludes || []).join(','),
+  }) === syncFormKey(f)
+}
+
+function syncProfileOptions () {
+  return `<option value="">— One-off sync (not saved) —</option>` + d.syncProfiles.map((p) => `<option value="${esc(p.id)}" ${p.id === ui.syncProfileId ? 'selected' : ''}>${esc(p.name)} — ${esc(p.project)} ↔ ${esc(p.serverName)} ${esc(p.remoteDir)}${p.autoSync ? ' · auto' : ''}</option>`).join('')
+}
+
+function syncFormFromProfile (p) {
+  return {
+    project: p.project, serverId: p.serverId, remoteDir: p.remoteDir, mode: p.mode,
+    includeVendor: !!p.includeVendor, includeBuild: !!p.includeBuild, propagateDeletes: !!p.propagateDeletes,
+    extraExcludes: (p.extraExcludes || []).join(', '),
+    autoSync: !!p.autoSync, autoIntervalMin: Number(p.autoIntervalMin) || 15,
+  }
+}
+
+const SYNC_MODE_HINT = {
+  'two-way': 'Changes on either side flow to the other. A file changed on both sides becomes a conflict and waits for your choice.',
+  'to-live': 'Your local project is the source: new and changed files upload. Nothing is downloaded in this mode.',
+  'to-local': 'The server is the source: new and changed files download. Nothing is uploaded in this mode.',
+}
+function syncModeLabel (m) { return m === 'to-live' ? 'Local → Live' : m === 'to-local' ? 'Live → Local' : 'Two-Way Sync' }
+function modeBadge (m) {
+  if (m === 'to-live') return `<span class="tag blue">Local → Live</span>`
+  if (m === 'to-local') return `<span class="tag blue">Live → Local</span>`
+  return `<span class="tag green">Two-Way Sync</span>`
+}
+
+function syncFormHtml () {
+  const f = ui.syncForm
+  const srv = connById(f.serverId)
+  const siteOpts = d.sites.map((s) => `<option value="${esc(s.name)}" ${s.name === f.project ? 'selected' : ''}>${esc(s.name)}${s.framework ? ` — ${esc(s.framework)}` : ''}</option>`).join('')
+  const connOpts = d.connections.map((c) => `<option value="${esc(c.id)}" ${c.id === f.serverId ? 'selected' : ''}>${esc(c.name)} — ${esc(PROTO[c.protocol])} ${esc(c.host)}</option>`).join('')
+  const profile = ui.syncProfileId ? d.syncProfiles.find((p) => p.id === ui.syncProfileId) : null
+  const intervals = [5, 15, 30, 60, 120]
+  const autoOn = !!profile && !!profile.autoSync
+  return `<div class="dpl-form">
+    <div class="dpl-row">
+      <div class="dpl-f"><label class="field-label" for="syn-profile">Sync profile</label>
+        <select class="field" id="syn-profile" data-change="syncProfilePick">${syncProfileOptions()}</select>
+        <span class="field-hint">A profile remembers this project, server, folder, mode and options — and can run automatically in the background.</span></div>
+      <div class="dpl-f"><label class="field-label" for="syn-project">Local project</label>
+        <select class="field" id="syn-project" data-change="syncFormChanged">${siteOpts || '<option value="">No projects in the web root</option>'}</select>
+        <span class="field-hint">Files are read from <span class="mono">www/${esc(f.project || '…')}</span> — local databases are never touched.</span></div>
+    </div>
+    <div class="dpl-row">
+      <div class="dpl-f"><label class="field-label" for="syn-server">Live server</label>
+        <select class="field" id="syn-server" data-change="syncFormChanged">${connOpts || '<option value="">No connection — add one in Server Connections</option>'}</select>
+        <span class="field-hint">${srv ? `${protoPill(srv.protocol)} <span class="mono">${esc(srv.host)}:${esc(String(srv.port))}</span> as ${esc(srv.username || '—')}${srv.insecure ? ' · <b class="dpl-insecure">unencrypted FTP</b>' : ''}` : 'Add a connection first.'}</span></div>
+      <div class="dpl-f"><label class="field-label" for="syn-rpath">Remote directory</label>
+        <input class="field mono" id="syn-rpath" value="${esc(f.remoteDir)}" spellcheck="false" autocomplete="off" placeholder="/public_html"></div>
+      <div class="dpl-f narrow mode"><label class="field-label" for="syn-mode">Mode</label>
+        <select class="field" id="syn-mode" data-change="syncFormChanged">
+          <option value="two-way" ${f.mode === 'two-way' ? 'selected' : ''}>Two-Way Sync — both directions</option>
+          <option value="to-live" ${f.mode === 'to-live' ? 'selected' : ''}>Local → Live — upload changes</option>
+          <option value="to-local" ${f.mode === 'to-local' ? 'selected' : ''}>Live → Local — download changes</option>
+        </select>
+        <span class="field-hint">${esc(SYNC_MODE_HINT[f.mode] || '')}</span></div>
+    </div>
+    <div class="dpl-opts">
+      <label class="dpl-chk"><input type="checkbox" id="syn-vendor" ${f.includeVendor ? 'checked' : ''} data-change="syncFormChanged"> <span>Include <b class="mono">vendor/</b> (Laravel / Composer dependencies)</span></label>
+      <label class="dpl-chk"><input type="checkbox" id="syn-build" ${f.includeBuild ? 'checked' : ''} data-change="syncFormChanged"> <span>Include build output (<b class="mono">dist/</b>, <b class="mono">build/</b>, <b class="mono">public/build/</b>, <b class="mono">.next/</b>)</span></label>
+      <label class="dpl-chk danger"><input type="checkbox" id="syn-delete" ${f.propagateDeletes ? 'checked' : ''} data-change="syncFormChanged"> <span>Delete files removed on the other side <span class="muted">(propagate deletions — off: one-sided files are kept and listed)</span></span></label>
+    </div>
+    <div class="dpl-row">
+      <div class="dpl-f grow"><label class="field-label" for="syn-excludes">Extra exclusions <span class="muted">(optional)</span></label>
+        <input class="field mono" id="syn-excludes" value="${esc(f.extraExcludes || '')}" placeholder="*.md, tests/, public/uploads" spellcheck="false" autocomplete="off">
+        <span class="field-hint">Comma-separated, same rules as deployment. <b>.env</b>, SSH keys and token files are always protected — they are never uploaded and never counted as changes.</span></div>
+    </div>
+    <div class="dpl-opts">
+      <label class="dpl-chk"><input type="checkbox" id="syn-auto" ${autoOn ? 'checked' : ''} ${profile ? '' : 'disabled'} data-change="syncAutoChanged"> <span>Run automatically in the background — every
+        <select class="field dpl-synint" id="syn-interval" data-change="syncAutoChanged" ${profile ? '' : 'disabled'}>${intervals.map((m) => `<option value="${m}" ${Number(f.autoIntervalMin) === m ? 'selected' : ''}>${m} min</option>`).join('')}</select>
+        <span class="muted">— off by default. Automatic sync never resolves conflicts; they wait for you.</span></span></label>
+      ${profile ? '' : '<div class="field-hint dpl-synautohint">Save this sync as a profile to switch on automatic sync.</div>'}
+    </div>
+    <div class="dpl-formacts">
+      <button type="button" class="btn primary" data-act="syncPreview">${icon('refresh')}<span>Compare now</span></button>
+      ${btn('Save as profile', { act: 'syncSaveProfile', ico: 'save' })}
+      ${profile ? btn('Delete profile', { act: 'syncDeleteProfile', ico: 'trash', kind: 'danger' }) : ''}
+      <span class="dpl-formhint">Comparing reads files and verifies checksums — <b>nothing changes</b> until you apply.</span>
+    </div>
+  </div>`
+}
+
+/* -------------------------------------------------------- sync preview --- */
+
+function syncStatusPill (status) {
+  switch (status) {
+    case 'upload': return pill('Upload →', 'info')
+    case 'download': return pill('← Download', 'ok')
+    case 'delete-remote': return pill('Delete on server', 'bad')
+    case 'delete-local': return pill('Delete locally', 'bad')
+    case 'conflict': return pill('Conflict', 'warn')
+    case 'same': return pill('Unchanged', 'mute')
+    case 'remote-only': return pill('Kept — server only', 'mute')
+    case 'local-only': return pill('Kept — local only', 'mute')
+    default: return pill(status || '—', 'mute')
+  }
+}
+
+/** Mirror of the backend's conflict → operation mapping (for the apply summary). */
+function conflictOp (conflict, res) {
+  if (conflict === 'both-modified' || conflict === 'both-new') return res === 'local' ? 'upload' : res === 'remote' ? 'download' : res === 'both' ? 'both' : null
+  if (conflict === 'deleted-remote-modified-local') return (res === 'local' || res === 'both') ? 'upload' : res === 'remote' ? 'delete-local' : null
+  if (conflict === 'deleted-local-modified-remote') return (res === 'remote' || res === 'both') ? 'download' : res === 'local' ? 'delete-remote' : null
+  return null
+}
+
+function syncApplyCounts () {
+  const p = ui.syncPlan
+  const out = { ops: 0, unresolved: 0, uploads: 0, downloads: 0, deletes: 0, both: 0 }
+  if (!p) return out
+  const rows = p.rows || []
+  const visible = (st) => rows.filter((r) => r.status === st).length
+  for (const r of rows) {
+    const res = ui.syncRes[r.rel]
+    if (r.status === 'conflict') {
+      if (!res) { out.unresolved++; continue }
+      if (res === 'skip') continue
+      const op = conflictOp(r.conflict, res)
+      if (op === 'upload') out.uploads++
+      else if (op === 'download') out.downloads++
+      else if (op === 'both') out.both++
+      else if (op === 'delete-remote' || op === 'delete-local') out.deletes++
+    } else if (['upload', 'download', 'delete-remote', 'delete-local'].includes(r.status)) {
+      if (res === 'skip') continue
+      if (r.status === 'upload') out.uploads++
+      else if (r.status === 'download') out.downloads++
+      else out.deletes++
+    }
+  }
+  if (p.rowsTruncated) {
+    out.uploads += Math.max(0, (p.uploadCount || 0) - visible('upload'))
+    out.downloads += Math.max(0, (p.downloadCount || 0) - visible('download'))
+    out.deletes += Math.max(0, ((p.deleteRemoteCount || 0) + (p.deleteLocalCount || 0)) - visible('delete-remote') - visible('delete-local'))
+    out.unresolved += Math.max(0, (p.conflictCount || 0) - visible('conflict'))
+  }
+  out.ops = out.uploads + out.downloads + out.deletes + out.both
+  return out
+}
+
+function syncCell (size, mtime) {
+  if (size == null) return '<span class="muted">—</span>'
+  return `<span class="num">${esc(bytes(size))}</span><div class="muted">${mtime ? esc(fmtDate(mtime)) : 'no date'}</div>`
+}
+
+function syncRowsHtml () {
+  const p = ui.syncPlan
+  const rows = (p.rows || []).filter((r) => {
+    if (ui.syncFilter === 'all') return true
+    if (ui.syncFilter === 'conflict') return r.status === 'conflict'
+    if (ui.syncFilter === 'deletes') return r.status === 'delete-remote' || r.status === 'delete-local'
+    if (ui.syncFilter === 'kept') return r.status === 'remote-only' || r.status === 'local-only'
+    if (ui.syncFilter === 'same') return r.status === 'same'
+    return r.status === ui.syncFilter
+  })
+  const body = rows.slice(0, 250).map((r) => {
+    const res = ui.syncRes[r.rel]
+    const isConflict = r.status === 'conflict'
+    const actionable = ['upload', 'download', 'delete-remote', 'delete-local'].includes(r.status)
+    let action
+    if (isConflict) {
+      const resBtn = (val, label) => `<button type="button" class="btn sm dpl-resbtn${res === val ? ' active' : ''}" data-act="syncResolve" data-rel="${esc(r.rel)}" data-res="${val}">${esc(label)}</button>`
+      const canBoth = r.conflict === 'both-modified' || r.conflict === 'both-new'
+      action = `<div class="dpl-rescell">${resBtn('local', 'Keep local')}${resBtn('remote', 'Keep remote')}${canBoth ? resBtn('both', 'Save both') : ''}${resBtn('skip', 'Skip')}<button type="button" class="btn sm" data-act="syncCompareOpen" data-rel="${esc(r.rel)}">${icon('log')}<span>Compare</span></button></div>`
+    } else if (actionable) {
+      const skipped = res === 'skip'
+      action = `<button type="button" class="btn sm dpl-resbtn${skipped ? '' : ' active'}" data-act="syncResolve" data-rel="${esc(r.rel)}" data-res="skip">${icon(skipped ? 'x-mark' : 'check')}<span>${skipped ? 'Skipped' : 'Included'}</span></button>`
+      if (r.localSize != null && r.remoteSize != null) action += ` <button type="button" class="btn sm" data-act="syncCompareOpen" data-rel="${esc(r.rel)}">${icon('log')}<span>Compare</span></button>`
+      action = `<div class="dpl-rescell">${action}</div>`
+    } else action = '<span class="muted">—</span>'
+    const dim = res === 'skip' || r.status === 'same' || r.status === 'remote-only' || r.status === 'local-only'
+    return `<tr class="${dim ? 'dpl-unchanged' : ''}${isConflict ? ' dpl-crow' : ''}">
+      <td>${syncStatusPill(r.status)}${isConflict && r.conflictReason ? `<div class="dpl-confmeta">${esc(r.conflictReason)}</div>` : ''}</td>
+      <td class="mono">${esc(r.rel)}</td>
+      <td>${syncCell(r.localSize, r.localMtime)}</td>
+      <td>${syncCell(r.remoteSize, r.remoteMtime)}</td>
+      <td class="dpl-acts">${action}</td>
+    </tr>`
+  }).join('') || '<tr><td colspan="5" class="muted">No files in this filter.</td></tr>'
+  return `<div class="tbl-wrap dpl-files"><table class="tbl"><thead><tr><th style="width:150px">Status</th><th>File</th><th style="width:140px">Local</th><th style="width:140px">Remote</th><th style="width:330px">Action</th></tr></thead><tbody>${body}</tbody></table></div>
+    ${rows.length > 250 ? `<div class="muted dpl-more">Showing 250 of ${esc(String(rows.length))} files in this view.</div>` : ''}`
+}
+
+function syncPlanHtml () {
+  if (ui.syncPlanError) return note('bad', `<b>Comparison failed:</b> ${esc(ui.syncPlanError)}`)
+  const p = ui.syncPlan
+  if (!p) return ''
+  const stale = !syncPlanMatchesForm(readSyncForm())
+  const counts = {
+    all: (p.rows || []).length, conflict: p.conflictCount, upload: p.uploadCount, download: p.downloadCount,
+    deletes: p.deleteRemoteCount + p.deleteLocalCount, same: p.sameCount, kept: p.remoteOnlyCount + p.localOnlyCount,
+  }
+  const filters = [['all', 'All'], ['conflict', 'Conflicts'], ['upload', 'Upload'], ['download', 'Download'], ['deletes', 'Deletes'], ['same', 'Unchanged'], ['kept', 'Kept one-sided']]
+  const ac = syncApplyCounts()
+  const applyBits = []
+  if (ac.uploads) applyBits.push(`${ac.uploads} up`)
+  if (ac.downloads) applyBits.push(`${ac.downloads} down`)
+  if (ac.both) applyBits.push(`${ac.both} both`)
+  if (ac.deletes) applyBits.push(`${ac.deletes} deleted`)
+  const applyLabel = ac.ops ? `Apply sync — ${applyBits.join(', ')}` : 'Apply sync'
+  return `<div class="dpl-plan">
+    ${stale ? note('warn', 'The form changed after this comparison — run <b>Compare now</b> again before applying.', 'warn') : ''}
+    <div class="dpl-plan-head">
+      <div><div class="strong">Sync preview — ${esc(p.project)} ↔ ${esc(p.serverName)} <span class="mono">${esc(p.host)}${esc(p.remoteDir)}</span></div>
+      <div class="muted">${modeBadge(p.mode)} <span class="tag">${esc(p.protocol.toUpperCase())}</span>${p.hasBaseline ? ` <span class="tag">last synced ${esc(fmtDate(p.baselineAt))}</span>` : ' <span class="tag">first comparison — no sync history yet</span>'} · compared ${esc(fmtDate(p.at))}</div></div>
+    </div>
+    <div class="dpl-tiles">
+      ${tile('To upload', p.uploadCount, p.uploadCount ? 'info' : '')}
+      ${tile('To download', p.downloadCount, p.downloadCount ? 'ok' : '')}
+      ${tile('Conflicts', p.conflictCount, p.conflictCount ? 'warn' : '')}
+      ${tile('Delete on server', p.deleteRemoteCount, p.deleteRemoteCount ? 'bad' : '')}
+      ${tile('Delete locally', p.deleteLocalCount, p.deleteLocalCount ? 'bad' : '')}
+      ${tile('Unchanged', p.sameCount)}
+      ${tile('Upload size', bytes(p.uploadBytes))}
+      ${tile('Download size', bytes(p.downloadBytes))}
+    </div>
+    ${p.truncated ? note('warn', 'This project is large — the scan stopped at the safety limit, so counts cover the first part of the tree only.', 'warn') : ''}
+    ${p.sensitiveCount ? `<div class="note warn"><span class="ico">${icon('lock')}</span><div class="grow"><b>Never synced:</b> ${esc((p.sensitive || []).slice(0, 6).map((s) => s.file).join(', '))}${p.sensitiveCount > 6 ? ` and ${p.sensitiveCount - 6} more` : ''} — local environment files and keys are always protected.</div></div>` : ''}
+    ${p.nothingToDo ? note('ok', '<b>Both sides are in sync.</b> Nothing to upload, download or delete.', 'check') : ''}
+    ${p.conflictCount ? `<div class="note warn"><span class="ico">${icon('warn')}</span><div class="grow"><b>${p.conflictCount} conflict${p.conflictCount === 1 ? '' : 's'}</b> — the same file changed on both sides${p.hasBaseline ? ' since the last sync' : ''}. Nothing is overwritten until you pick <b>Keep local</b>, <b>Keep remote</b>, <b>Save both</b> or <b>Skip</b> — unresolved conflicts stay untouched.</div></div>
+    <div class="dpl-sub"><b>Resolve all conflicts</b><div class="dpl-filters dpl-resall">
+      <button type="button" class="btn sm" data-act="syncResolveAll" data-how="local">Keep local for all</button>
+      <button type="button" class="btn sm" data-act="syncResolveAll" data-how="remote">Keep remote for all</button>
+      <button type="button" class="btn sm" data-act="syncResolveAll" data-how="newer">Keep newer for all</button>
+      <button type="button" class="btn sm" data-act="syncResolveAll" data-how="skip">Skip all</button>
+    </div></div>` : ''}
+    <div class="dpl-sub"><b>Files (${esc(String(counts.all))})</b><div class="dpl-filters">${filters.map(([k, label]) => `<button type="button" class="dpl-fbtn${ui.syncFilter === k ? ' active' : ''}" data-act="syncFilter" data-f="${k}">${esc(label)} <span class="cnt">${esc(String(counts[k] || 0))}</span></button>`).join('')}</div></div>
+    ${syncRowsHtml()}
+    ${p.rowsTruncated ? `<div class="muted dpl-more">The table shows the first ${esc(String((p.rows || []).length))} of ${esc(String(p.totalRows || p.rows.length))} entries — filters and counts cover everything, per-file actions only what is listed.</div>` : ''}
+    ${p.excludedCount ? `<div class="dpl-sub"><b>Excluded from sync (${p.excludedCount})</b></div><div class="dpl-excl">${(p.excluded || []).slice(0, 12).map((x) => `<span class="mono">${esc(x.file)}</span> — ${esc(x.reason)}`).join('<br>')}${p.excludedCount > 12 ? '<br>…' : ''}</div>` : ''}
+    <div class="dpl-again">
+      <button type="button" class="btn primary lg" data-act="syncApply" ${(stale || ac.ops === 0) ? 'disabled' : ''}>${icon('restart')}<span>${esc(applyLabel)}</span></button>
+      ${ac.unresolved ? `<span class="dpl-prodwarn">${icon('warn')}<span>${ac.unresolved} conflict${ac.unresolved === 1 ? '' : 's'} unresolved — left untouched unless you choose.</span></span>` : '<span class="muted">Both sides are snapshotted first — the sync can be undone from History.</span>'}
+    </div>
+  </div>`
+}
+
+function syncTab () {
+  if (!d.connections.length) {
+    return card({ ico: 'restart', title: 'Synchronize a project', body: emptyBox('link', 'Add a server connection first', 'Sync needs an FTP, FTPS or SFTP connection. Add it in the Server Connections tab.') })
+  }
+  if (!d.sites.length) {
+    return card({ ico: 'restart', title: 'Synchronize a project', body: emptyBox('globe', 'No local projects found', 'Create a project in Sites & Projects (www/…) first.') })
+  }
+  if (!ui.syncForm) ui.syncForm = defaultSyncForm()
+  return `${card({
+    ico: 'restart',
+    title: 'Synchronize a project',
+    right: `<span class="h-sub">two-way sync · local project ↔ live server</span>`,
+    body: `${syncFormHtml()}<div id="dpl-job">${isSyncJob(ui.job) ? jobHtml() : ''}</div>`,
+  })}
+  ${ui.syncPlan || ui.syncPlanError ? card({ ico: 'layers', title: 'Sync preview', body: syncPlanHtml() }) : ''}
+  ${note('info', 'Before any change is applied, the files involved are saved to <span class="mono">data/backups/sync/</span> on <b>both sides</b> — server and local. A sync can be undone any time from <b>History → Rollback</b>. Conflict files are never overwritten until you choose.', 'shield')}`
+}
+
+/* ------------------------------------------------------- compare dialog --- */
+
+/** Line diff for the Compare dialog: rows { l, r, lt, rt, t: same|chg|del|add }. */
+function diffLines (aText, bText, maxLines = 1200) {
+  let a = String(aText == null ? '' : aText).replace(/\r\n?/g, '\n').split('\n')
+  let b = String(bText == null ? '' : bText).replace(/\r\n?/g, '\n').split('\n')
+  if (a.length > 1 && a[a.length - 1] === '') a.pop()
+  if (b.length > 1 && b[b.length - 1] === '') b.pop()
+  let truncated = false
+  if (a.length > maxLines) { a = a.slice(0, maxLines); truncated = true }
+  if (b.length > maxLines) { b = b.slice(0, maxLines); truncated = true }
+  let start = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start++
+  let endA = a.length - 1
+  let endB = b.length - 1
+  while (endA >= start && endB >= start && a[endA] === b[endB]) { endA--; endB-- }
+  const rows = []
+  for (let i = 0; i < start; i++) rows.push({ l: i + 1, r: i + 1, lt: a[i], rt: b[i], t: 'same' })
+  const midA = a.slice(start, endA + 1)
+  const midB = b.slice(start, endB + 1)
+  const n = midA.length
+  const m = midB.length
+  const ops = []
+  if (n && m && n * m <= 1500000) {
+    const W = m + 1
+    const dp = new Uint32Array((n + 1) * W)
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i * W + j] = midA[i] === midB[j] ? dp[(i + 1) * W + j + 1] + 1 : Math.max(dp[(i + 1) * W + j], dp[i * W + j + 1])
+      }
+    }
+    let i = 0
+    let j = 0
+    while (i < n && j < m) {
+      if (midA[i] === midB[j]) { ops.push({ t: 'same', lt: midA[i], rt: midB[j] }); i++; j++ } else if (dp[(i + 1) * W + j] >= dp[i * W + j + 1]) { ops.push({ t: 'del', lt: midA[i] }); i++ } else { ops.push({ t: 'add', rt: midB[j] }); j++ }
+    }
+    while (i < n) ops.push({ t: 'del', lt: midA[i++] })
+    while (j < m) ops.push({ t: 'add', rt: midB[j++] })
+  } else {
+    const mx = Math.max(n, m)
+    for (let k = 0; k < mx; k++) {
+      if (k < n && k < m) ops.push(midA[k] === midB[k] ? { t: 'same', lt: midA[k], rt: midB[k] } : { t: 'chg', lt: midA[k], rt: midB[k] })
+      else if (k < n) ops.push({ t: 'del', lt: midA[k] })
+      else ops.push({ t: 'add', rt: midB[k] })
+    }
+  }
+  let lno = start + 1
+  let rno = start + 1
+  let k = 0
+  while (k < ops.length) {
+    const o = ops[k]
+    if (o.t === 'same' || o.t === 'chg') { rows.push({ l: lno++, r: rno++, lt: o.lt, rt: o.rt, t: o.t }); k++; continue }
+    const dels = []
+    const adds = []
+    while (k < ops.length && ops[k].t !== 'same') {
+      if (ops[k].t === 'del') dels.push(ops[k].lt)
+      else if (ops[k].t === 'add') adds.push(ops[k].rt)
+      k++
+    }
+    const mx = Math.max(dels.length, adds.length)
+    for (let x = 0; x < mx; x++) {
+      const lt = x < dels.length ? dels[x] : null
+      const rt = x < adds.length ? adds[x] : null
+      rows.push({ l: lt != null ? lno++ : null, r: rt != null ? rno++ : null, lt, rt, t: lt != null && rt != null ? 'chg' : lt != null ? 'del' : 'add' })
+    }
+  }
+  while (lno <= a.length && rno <= b.length) {
+    rows.push({ l: lno, r: rno, lt: a[lno - 1], rt: b[rno - 1], t: 'same' })
+    lno++
+    rno++
+  }
+  return { rows, truncated }
+}
+
+function diffHtml (data, rel) {
+  const meta = `<dl class="dpl-cmp-meta">
+    <dt>Local</dt><dd class="mono">${data.local.exists ? `${esc(bytes(data.local.size))} · sha256 ${esc(String(data.local.hash || '').slice(0, 16))}…` : '<span class="muted">not on this PC</span>'}</dd>
+    <dt>Remote</dt><dd class="mono">${data.remote.exists ? `${esc(bytes(data.remote.size))} · sha256 ${esc(String(data.remote.hash || '').slice(0, 16))}…` : '<span class="muted">not on the server</span>'}</dd>
+    <dt>Result</dt><dd>${data.same ? pill('Identical content', 'ok') : pill('Different content', 'warn')}</dd>
+  </dl>`
+  if (!data.local.exists || !data.remote.exists) {
+    return `${meta}${note('info', data.local.exists ? 'This file exists only in your local project.' : 'This file exists only on the server.')}`
+  }
+  if (data.binary) return `${meta}${note('info', 'Binary file — compare by size and SHA-256 checksum above. A line-by-line view is not available.')}`
+  const { rows, truncated } = diffLines(data.local.text, data.remote.text)
+  const line = (r) => `<div class="dpl-diff-row ${r.t}">
+    <span class="ln l">${r.l != null ? esc(String(r.l)) : ''}</span><span class="tx l">${r.lt != null ? esc(r.lt) : ''}</span>
+    <span class="ln r">${r.r != null ? esc(String(r.r)) : ''}</span><span class="tx r">${r.rt != null ? esc(r.rt) : ''}</span>
+  </div>`
+  return `${meta}
+    <div class="dpl-diff">
+      <div class="dpl-diff-headrow"><div>Local — ${esc(rel)}</div><div></div><div>Remote — ${esc(rel)}</div><div></div></div>
+      ${rows.map(line).join('')}
+    </div>
+    ${truncated || data.local.truncated || data.remote.truncated ? '<div class="muted dpl-more">Large file — the comparison is limited to the first part of each copy.</div>' : ''}
+    <div class="dpl-diff-legend"><span class="del">Local only</span><span class="add">Remote only</span><span class="chg">Changed</span></div>`
+}
+
+async function openSyncCompare (rel) {
+  const f = readSyncForm()
+  let data
+  try {
+    data = await call('sync.compare', { project: f.project, serverId: f.serverId, remoteDir: f.remoteDir, rel })
+  } catch (err) { fail(err); return }
+  const row = ((ui.syncPlan && ui.syncPlan.rows) || []).find((r) => r.rel === rel)
+  const isConflict = row && row.status === 'conflict'
+  const canBoth = isConflict && (row.conflict === 'both-modified' || row.conflict === 'both-new')
+  const buttons = []
+  if (isConflict) {
+    const choose = (val) => (dlg) => { ui.syncRes[rel] = val; dlg.close(); render() }
+    buttons.push({ label: 'Keep local', kind: 'primary', onClick: choose('local') })
+    buttons.push({ label: 'Keep remote', kind: 'primary', onClick: choose('remote') })
+    if (canBoth) buttons.push({ label: 'Save both', onClick: choose('both') })
+    buttons.push({ label: 'Skip', onClick: choose('skip') })
+  }
+  buttons.push({ label: 'Close', onClick: (dlg) => dlg.close() })
+  openDialog({
+    title: `Compare — ${rel}`,
+    icon: 'log',
+    width: 880,
+    body: `<div class="dpl-cmp">${diffHtml(data, rel)}${isConflict ? `<div class="note info" style="margin-top:8px"><span class="ico">${icon('info')}</span><div class="grow">${canBoth
+      ? '<b>Keep local</b> uploads your file over the server copy · <b>Keep remote</b> downloads the server copy over your file · <b>Save both</b> uploads your file and keeps the server copy next to it as a <span class="mono">.remote</span> file · <b>Skip</b> leaves both sides untouched.'
+      : row.conflict === 'deleted-remote-modified-local'
+        ? 'The file was deleted on the server but changed locally. <b>Keep local</b> uploads your file again · <b>Keep remote</b> deletes the local file · <b>Skip</b> leaves both sides untouched.'
+        : 'The file was deleted locally but changed on the server. <b>Keep remote</b> downloads the server copy again · <b>Keep local</b> deletes the file on the server · <b>Skip</b> leaves both sides untouched.'}</div></div>` : ''}</div>`,
+    buttons,
+  })
 }
 
 /* ---------------------------------------------------------- history tab --- */
@@ -374,15 +816,20 @@ function historyRows () {
   if (!d.history.length) return emptyBox('clock', 'No deployments yet', 'Every deployment, rollback and download appears here with its result.')
   return `<div class="tbl-wrap"><table class="tbl dpl-tbl"><thead><tr><th style="width:150px">When</th><th>What</th><th>Target</th><th>Result</th><th>Details</th><th style="width:170px">Actions</th></tr></thead><tbody>
     ${d.history.map((h) => {
-      const kindLabel = h.kind === 'rollback' ? 'Rollback' : h.kind === 'download' ? 'Download' : 'Deploy'
+      const isSync = h.kind === 'sync'
+      const isSyncRb = h.kind === 'sync-rollback'
       const what = h.kind === 'download'
         ? `<b>Download</b><div class="muted mono">${esc(h.remoteDir || '')} → ${esc(h.localDir || '')}</div>`
-        : `<b>${esc(h.profile ? h.profile : (h.profileName || h.project || 'Project'))}</b>${h.profileName && h.project ? `<div class="muted">${esc(h.project)} · ${esc(h.profileName)}</div>` : ''}${h.kind === 'rollback' ? `<div class="muted">rolls back <span class="mono">${esc(h.rollsBack)}</span></div>` : ''}`
+        : isSync || isSyncRb
+          ? `<b>${esc(h.pairName || h.project || 'Sync')}</b>${isSync ? `<div class="muted">${esc(h.project || '')} · ${esc(syncModeLabel(h.mode))}${h.auto ? ' · automatic' : ''}</div>` : `<div class="muted">undoes sync <span class="mono">${esc(h.rollsBack || '')}</span></div>`}`
+          : `<b>${esc(h.profile ? h.profile : (h.profileName || h.project || 'Project'))}</b>${h.profileName && h.project ? `<div class="muted">${esc(h.project)} · ${esc(h.profileName)}</div>` : ''}${h.kind === 'rollback' ? `<div class="muted">rolls back <span class="mono">${esc(h.rollsBack)}</span></div>` : ''}`
       let details = ''
       if (h.kind === 'deploy') details = `${esc(String(h.uploaded || 0))} uploaded${h.deleted ? ` · ${esc(String(h.deleted))} removed` : ''}${h.uploadedBytes ? ` · ${esc(bytes(h.uploadedBytes))}` : ''}${h.unchanged != null ? ` · ${esc(String(h.unchanged))} unchanged` : ''}${h.verified ? ` · <span class="dpl-ok">${icon('check')} verified</span>` : ''}${h.backupAvailable ? ' · snapshot saved' : ''}${h.nothingToDo ? ' · already up to date' : ''}${h.durationMs != null ? `<div class="muted">${esc((h.durationMs / 1000).toFixed(1))} s</div>` : ''}`
       else if (h.kind === 'rollback') details = `${esc(String(h.restored || 0))} restored · ${esc(String(h.removed || 0))} removed${h.durationMs != null ? `<div class="muted">${esc((h.durationMs / 1000).toFixed(1))} s</div>` : ''}`
+      else if (isSync) details = `${esc(String(h.uploaded || 0))} uploaded${h.downloaded ? ` · ${esc(String(h.downloaded))} downloaded` : ''}${h.savedBoth ? ` · ${esc(String(h.savedBoth))} saved both` : ''}${h.deletedRemote ? ` · ${esc(String(h.deletedRemote))} deleted on server` : ''}${h.deletedLocal ? ` · ${esc(String(h.deletedLocal))} deleted locally` : ''}${(h.uploadedBytes || h.downloadedBytes) ? ` · ${esc(bytes((h.uploadedBytes || 0) + (h.downloadedBytes || 0)))}` : ''}${h.skippedConflicts ? ` · ${esc(String(h.skippedConflicts))} conflict${h.skippedConflicts === 1 ? '' : 's'} skipped` : ''}${h.verified ? ` · <span class="dpl-ok">${icon('check')} verified</span>` : ''}${h.nothingToDo ? ' · already in sync' : ''}${h.durationMs != null ? `<div class="muted">${esc((h.durationMs / 1000).toFixed(1))} s</div>` : ''}`
+      else if (isSyncRb) details = `${esc(String(h.restoredRemote || 0))} server file(s) restored · ${esc(String(h.restoredLocal || 0))} local restored${h.removedRemote ? ` · ${esc(String(h.removedRemote))} removed on server` : ''}${h.removedLocal ? ` · ${esc(String(h.removedLocal))} removed locally` : ''}${h.durationMs != null ? `<div class="muted">${esc((h.durationMs / 1000).toFixed(1))} s</div>` : ''}`
       else details = `${esc(String(h.downloaded || 0))} downloaded${h.downloadedBytes ? ` · ${esc(bytes(h.downloadedBytes))}` : ''}${h.durationMs != null ? `<div class="muted">${esc((h.durationMs / 1000).toFixed(1))} s</div>` : ''}`
-      const canRb = h.kind === 'deploy' && h.status === 'success' && !h.nothingToDo && !h.rolledBackAt
+      const canRb = ((h.kind === 'deploy' || isSync) && h.status === 'success' && !h.nothingToDo && !h.rolledBackAt)
       return `<tr>
         <td><div>${esc(fmtDate(h.startedAt || h.finishedAt))}</div><div class="muted mono">${esc(h.id)}</div></td>
         <td>${what}</td>
@@ -427,6 +874,9 @@ function jobHtml () {
     </div>
   </div>`
 }
+
+/** Sync jobs (sync / undo) are only shown on the Sync tab; everything else on the other tabs. */
+function isSyncJob (j) { return !!j && (j.kind === 'sync' || j.kind === 'sync-rollback') }
 
 function paintJob () {
   const el = root && root.querySelector('#dpl-job')
@@ -609,11 +1059,15 @@ function promptDialog ({ title, label, value = '', placeholder = '', okLabel = '
 function historyDetailsDialog (h) {
   const failed = (h.failed || []).map((f) => `<li><span class="mono">${esc(f.rel || '')}</span> — ${esc(f.error || '')}</li>`).join('')
   const mism = (h.mismatches || []).map((f) => `<li><span class="mono">${esc(f.rel || '')}</span> — ${esc(f.error || '')}</li>`).join('')
+  const isSync = h.kind === 'sync'
+  const isSyncRb = h.kind === 'sync-rollback'
+  const kindText = isSync ? 'sync' : isSyncRb ? 'sync rollback' : h.kind === 'rollback' ? 'rollback' : h.kind === 'download' ? 'download' : 'deploy'
   const dl = [
-    ['Record', h.id], ['Kind', h.kind || 'deploy'], ['Status', h.status],
-    ['Project', h.project || '—'], ['Profile', h.profileName || '—'], ['Environment', h.environment || '—'], ['Mode', h.mode || '—'],
+    ['Record', h.id], ['Kind', kindText], ['Status', h.status],
+    ['Project', h.project || '—'], ['Profile', h.pairName || h.profileName || '—'], ['Environment', h.environment || '—'],
+    ['Mode', isSync || isSyncRb ? syncModeLabel(h.mode) : (h.mode || '—')],
     ['Server', `${h.serverName || ''} (${h.host || ''})`], ['Protocol', (h.protocol || '').toUpperCase()], ['Remote directory', h.remoteDir || '—'],
-    h.kind === 'download' ? ['Local folder', h.localDir || '—'] : ['Local folder', h.localDir || '—'],
+    ['Local folder', h.localDir || '—'],
     ['Started', fmtDate(h.startedAt)], ['Finished', fmtDate(h.finishedAt)], ['Duration', h.durationMs != null ? `${(h.durationMs / 1000).toFixed(1)} s` : '—'],
     h.kind === 'deploy' ? ['Uploaded', `${h.uploaded || 0} file(s) · ${bytes(h.uploadedBytes || 0)}`] : null,
     h.kind === 'deploy' ? ['Removed on server', String(h.deleted || 0)] : null,
@@ -624,12 +1078,24 @@ function historyDetailsDialog (h) {
       : ((h.snapshot && h.snapshot.created) ? `no remote files were overwritten — rollback removes the ${h.snapshot.created} file(s) this deployment created (record at data/backups/deploy/${h.backupId || h.id})` : 'none needed')] : null,
     h.kind === 'rollback' ? ['Restored', String(h.restored || 0)] : null,
     h.kind === 'rollback' ? ['Removed', String(h.removed || 0)] : null,
+    isSync ? ['Automatic', h.auto ? 'yes — ran in the background' : 'no'] : null,
+    isSync ? ['Uploaded', `${h.uploaded || 0} file(s) · ${bytes(h.uploadedBytes || 0)}`] : null,
+    isSync ? ['Downloaded', `${h.downloaded || 0} file(s) · ${bytes(h.downloadedBytes || 0)}`] : null,
+    isSync ? ['Saved both copies', String(h.savedBoth || 0)] : null,
+    isSync ? ['Deleted', `${h.deletedRemote || 0} on server, ${h.deletedLocal || 0} locally`] : null,
+    isSync ? ['Conflicts skipped', String(h.skippedConflicts || 0)] : null,
+    isSync ? ['Verified', h.verified ? 'yes — remote and local sizes match' : 'no'] : null,
+    isSync ? ['Snapshot', h.backupAvailable ? `saved on both sides (${(h.snapshot && h.snapshot.remoteSaved) || 0} server, ${(h.snapshot && h.snapshot.localSaved) || 0} local files) at data/backups/sync/${h.backupId || h.id}` : 'none needed'] : null,
+    isSyncRb ? ['Restored on server', String(h.restoredRemote || 0)] : null,
+    isSyncRb ? ['Restored locally', String(h.restoredLocal || 0)] : null,
+    isSyncRb ? ['Removed on server', String(h.removedRemote || 0)] : null,
+    isSyncRb ? ['Removed locally', `${h.removedLocal || 0} file(s), ${h.siblingsRemoved || 0} conflict copy(ies)`] : null,
     h.rolledBackAt ? ['Rolled back', `${fmtDate(h.rolledBackAt)} (by ${h.rolledBackBy || '—'})`] : null,
   ].filter(Boolean)
   const body = `<dl class="kv">${dl.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono" style="font-size:12.5px">${esc(String(v))}</dd>`).join('')}</dl>
     ${failed ? `<div class="dpl-sub"><b>Failed files (${(h.failed || []).length})</b></div><ul class="sg-list">${failed}</ul>` : ''}
     ${mism ? `<div class="dpl-sub"><b>Verification mismatches (${(h.mismatches || []).length})</b></div><ul class="sg-list">${mism}</ul>` : ''}`
-  openDialog({ title: `Deployment ${h.id}`, icon: 'log', width: 600, body, buttons: [{ label: 'Close', kind: 'primary', onClick: (c) => c.close() }] })
+  openDialog({ title: `${isSync ? 'Sync' : isSyncRb ? 'Sync rollback' : h.kind === 'download' ? 'Download' : h.kind === 'rollback' ? 'Rollback' : 'Deployment'} ${h.id}`, icon: 'log', width: 600, body, buttons: [{ label: 'Close', kind: 'primary', onClick: (c) => c.close() }] })
 }
 
 /* ------------------------------------------------------------- actions --- */
@@ -659,6 +1125,7 @@ function wireHandlers () {
     tab: async (t) => {
       ui.tab = t.dataset.tab
       if (ui.tab === 'deploy' && !ui.form) ui.form = defaultForm()
+      if (ui.tab === 'sync' && !ui.syncForm) ui.syncForm = defaultSyncForm()
       if (ui.tab === 'browser') {
         const conn = connById(ui.connId)
         if (!ui.entries && conn) { ui.path = conn.remoteDir || '/'; await loadEntries() }
@@ -746,7 +1213,11 @@ function wireHandlers () {
     },
     cancelJob: async () => {
       if (!ui.job || !ui.job.jobId) return
-      try { const r = await call('deploy.cancel', { jobId: ui.job.jobId }); if (r.ok) toast('Cancelling — finishing the current file…', 'info') } catch (err) { fail(err) }
+      try {
+        const method = ['sync', 'sync-rollback'].includes(ui.job.kind) ? 'sync.cancel' : 'deploy.cancel'
+        const r = await call(method, { jobId: ui.job.jobId })
+        if (r.ok) toast('Cancelling — finishing the current file…', 'info')
+      } catch (err) { fail(err) }
     },
 
     /* ---------------- deploy ---------------- */
@@ -766,6 +1237,7 @@ function wireHandlers () {
     preview: async () => {
       const form = readForm()
       ui.form = form
+      if (!ui.job || !ui.job.running) ui.job = null
       const btnEl = root.querySelector('[data-act="preview"]')
       await withBusy(btnEl, async () => {
         try {
@@ -824,6 +1296,129 @@ function wireHandlers () {
       render()
     },
 
+    /* ---------------- sync ---------------- */
+    syncFormChanged: () => {
+      ui.syncForm = readSyncForm()
+      if (ui.tab === 'sync') render()
+    },
+    syncProfilePick: (t) => {
+      const id = t.value
+      ui.syncProfileId = id
+      const p = d.syncProfiles.find((x) => x.id === id)
+      ui.syncForm = p ? syncFormFromProfile(p) : defaultSyncForm()
+      ui.syncPlan = null; ui.syncPlanError = null; ui.syncRes = {}
+      render()
+    },
+    syncPreview: async () => {
+      const form = readSyncForm()
+      ui.syncForm = form
+      if (!ui.job || !ui.job.running) ui.job = null
+      const btnEl = root.querySelector('[data-act="syncPreview"]')
+      await withBusy(btnEl, async () => {
+        try {
+          ui.syncPlan = await call('sync.plan', { ...form, profileId: ui.syncProfileId || undefined })
+          ui.syncPlanError = null; ui.syncFilter = 'all'; ui.syncRes = {}
+        } catch (err) {
+          ui.syncPlan = null; ui.syncPlanError = (err && err.message) || 'Comparison failed'
+        }
+      })
+      if (ui.syncPlanError) toast(ui.syncPlanError, 'bad', 7000)
+      render()
+    },
+    syncFilter: (t) => { ui.syncFilter = t.dataset.f; render() },
+    syncResolve: (t) => {
+      const rel = t.dataset.rel
+      const res = t.dataset.res
+      const row = ((ui.syncPlan && ui.syncPlan.rows) || []).find((r) => r.rel === rel)
+      if (row && row.status === 'conflict') {
+        if (ui.syncRes[rel] === res) delete ui.syncRes[rel]
+        else ui.syncRes[rel] = res
+      } else if (res === 'skip') {
+        if (ui.syncRes[rel] === 'skip') delete ui.syncRes[rel]
+        else ui.syncRes[rel] = 'skip'
+      }
+      render()
+    },
+    syncResolveAll: (t) => {
+      const how = t.dataset.how
+      const p = ui.syncPlan
+      if (!p) return
+      for (const r of p.rows || []) {
+        if (r.status !== 'conflict') continue
+        if (how === 'skip') ui.syncRes[r.rel] = 'skip'
+        else if (how === 'local' || how === 'remote') ui.syncRes[r.rel] = how
+        else if (how === 'newer') ui.syncRes[r.rel] = r.localMtime == null ? 'remote' : r.remoteMtime == null ? 'local' : (r.remoteMtime > r.localMtime ? 'remote' : 'local')
+      }
+      render()
+    },
+    syncCompareOpen: (t) => openSyncCompare(t.dataset.rel),
+    syncSaveProfile: async () => {
+      const form = readSyncForm()
+      const cur = ui.syncProfileId ? d.syncProfiles.find((p) => p.id === ui.syncProfileId) : null
+      const name = await promptDialog({ title: 'Save sync profile', label: 'Profile name', value: cur ? cur.name : '', placeholder: 'My Website Sync', okLabel: 'Save profile', hint: 'Remembers the project, server, folder, mode and options — and lets you switch on automatic background sync.' })
+      if (!name) return
+      try {
+        const saved = await call('sync.profileSave', { ...form, name, id: cur && cur.name === name ? cur.id : undefined })
+        ui.syncProfileId = saved.id
+        toast(`Sync profile “${saved.name}” saved`, 'ok')
+        await refreshData(); render()
+      } catch (err) { fail(err) }
+    },
+    syncDeleteProfile: async () => {
+      const p = d.syncProfiles.find((x) => x.id === ui.syncProfileId)
+      if (!p) return
+      const ok = await confirmBox({ title: 'Delete sync profile', ico: 'warn', danger: true, okLabel: 'Delete', text: `Delete the sync profile <b>${esc(p.name)}</b>? The sync history and baselines are kept.` })
+      if (!ok) return
+      try { await call('sync.profileDelete', { id: p.id }); ui.syncProfileId = ''; ui.syncForm = defaultSyncForm(); ui.syncPlan = null; toast('Sync profile deleted', 'ok'); await refreshData(); render() } catch (err) { fail(err) }
+    },
+    syncAutoChanged: async () => {
+      ui.syncForm = readSyncForm()
+      if (!ui.syncProfileId) { render(); return }
+      const cur = d.syncProfiles.find((p) => p.id === ui.syncProfileId)
+      if (!cur) { render(); return }
+      try {
+        await call('sync.profileSave', { ...ui.syncForm, id: cur.id, name: cur.name })
+        await refreshData()
+        toast(ui.syncForm.autoSync ? `Automatic sync on — every ${ui.syncForm.autoIntervalMin} min` : 'Automatic sync off', 'ok')
+      } catch (err) { fail(err) }
+      render()
+    },
+    syncApply: async () => {
+      if (!ui.syncPlan || !syncPlanMatchesForm(readSyncForm())) return
+      const form = readSyncForm()
+      const p = ui.syncPlan
+      const ac = syncApplyCounts()
+      if (!ac.ops) return
+      const lines = []
+      lines.push(`<b>${esc(p.project)}</b> ↔ <b>${esc(p.serverName)}</b> <span class="mono">${esc(p.host)}${esc(normRemote(form.remoteDir))}</span> <span class="tag">${esc(syncModeLabel(p.mode))}</span>`)
+      const bits = []
+      if (ac.uploads) bits.push(`${ac.uploads} file${ac.uploads === 1 ? '' : 's'} uploaded to the server`)
+      if (ac.downloads) bits.push(`${ac.downloads} file${ac.downloads === 1 ? '' : 's'} downloaded to your project`)
+      if (ac.both) bits.push(`${ac.both} conflict${ac.both === 1 ? '' : 's'} saved both ways`)
+      if (ac.deletes) bits.push(`${ac.deletes} file${ac.deletes === 1 ? '' : 's'} deleted`)
+      lines.push(bits.join(', ') + '.')
+      if (ac.unresolved) lines.push(`${ac.unresolved} unresolved conflict${ac.unresolved === 1 ? '' : 's'} will be left untouched.`)
+      lines.push('Snapshots of both sides are saved first (<span class="mono">data/backups/sync/</span>), so the sync can be undone from History.')
+      if (ac.deletes) lines.push('<b style="color:#a31414">Deleted files are removed from the side that lost them (a snapshot is kept).</b>')
+      const ok = await confirmBox({ title: 'Confirm sync', ico: 'warn', danger: ac.deletes > 0, okLabel: 'Start sync', text: lines.join('<br>') })
+      if (!ok) return
+      ui.job = { kind: 'sync', phase: 'connecting', message: 'Starting sync…', percent: 0, running: true, done: 0, total: ac.ops }
+      render()
+      try {
+        const res = await call('sync.run', { ...form, profileId: ui.syncProfileId || undefined, confirm: true, resolutions: ui.syncRes })
+        toast(res.message || (res.ok ? 'Sync complete' : 'Sync finished with problems'), res.ok ? 'ok' : 'bad', 7000)
+        await refreshHistory(); await refreshData()
+        ui.syncRes = {}
+        try {
+          ui.syncPlan = await call('sync.plan', { ...form, profileId: ui.syncProfileId || undefined })
+          ui.syncPlanError = null
+        } catch {}
+      } catch (err) {
+        toast((err && err.message) || 'Sync failed', 'bad', 8000)
+      }
+      render()
+    },
+
     /* ---------------- history ---------------- */
     histDetails: (t) => {
       const h = d.history.find((x) => x.id === t.dataset.id)
@@ -832,14 +1427,20 @@ function wireHandlers () {
     rollback: async (t) => {
       const h = d.history.find((x) => x.id === t.dataset.id)
       if (!h) return
+      const isSync = h.kind === 'sync'
       const ok = await confirmBox({
-        title: 'Roll back this deployment', ico: 'warn', danger: true, okLabel: 'Roll back now',
-        text: `<b>${esc(h.project || '')}</b> on <b>${esc(h.serverName || '')}</b> <span class="mono">${esc(h.remoteDir || '')}</span><br>Every file this deployment replaced or removed is restored from its snapshot, and the files it created are removed from the server.<br><b>Changes made on the server since that deployment will be overwritten.</b>`,
+        title: isSync ? 'Undo this sync' : 'Roll back this deployment', ico: 'warn', danger: true, okLabel: isSync ? 'Undo sync now' : 'Roll back now',
+        text: isSync
+          ? `<b>${esc(h.project || '')}</b> ↔ <b>${esc(h.serverName || '')}</b> <span class="mono">${esc(h.remoteDir || '')}</span><br>Every file this sync uploaded, downloaded or deleted is put back from its snapshot — both on the server and in your local project.<br><b>Changes made since that sync will be overwritten.</b>`
+          : `<b>${esc(h.project || '')}</b> on <b>${esc(h.serverName || '')}</b> <span class="mono">${esc(h.remoteDir || '')}</span><br>Every file this deployment replaced or removed is restored from its snapshot, and the files it created are removed from the server.<br><b>Changes made on the server since that deployment will be overwritten.</b>`,
       })
       if (!ok) return
       try {
-        const res = await runJob('rollback', () => call('deploy.rollback', { id: h.id, confirm: true }))
-        toast(res.ok ? `Rolled back — ${res.restored} restored, ${res.removed} removed` : `Rollback finished with ${res.failed ? res.failed.length : 0} failed file(s)`, res.ok ? 'ok' : 'bad', 7000)
+        const res = isSync
+          ? await runJob('sync-rollback', () => call('sync.rollback', { id: h.id, confirm: true }))
+          : await runJob('rollback', () => call('deploy.rollback', { id: h.id, confirm: true }))
+        const okMsg = isSync ? `Sync undone — ${res.restoredRemote || 0} restored on server, ${res.restoredLocal || 0} restored locally` : `Rolled back — ${res.restored} restored, ${res.removed} removed`
+        toast(res.ok ? okMsg : `Undo finished with ${res.failed ? res.failed.length : 0} failed file(s)`, res.ok ? 'ok' : 'bad', 7000)
         await refreshHistory(); render()
       } catch (err) { fail(err); render() }
     },
@@ -850,12 +1451,12 @@ function wireHandlers () {
 
 function render () {
   if (!root) return
-  const body = ui.tab === 'connections' ? connsTab() : ui.tab === 'browser' ? browserTab() : ui.tab === 'deploy' ? deployTab() : historyTab()
+  const body = ui.tab === 'connections' ? connsTab() : ui.tab === 'browser' ? browserTab() : ui.tab === 'deploy' ? deployTab() : ui.tab === 'sync' ? syncTab() : historyTab()
   root.innerHTML = `
     ${pageTop({
       ico: 'upload',
       title: 'File Transfer & Deployment',
-      sub: 'The Live Server side: connect over SFTP, FTPS or FTP, browse remote files, upload your project, preview every change before it goes live, and roll back from a snapshot.',
+      sub: 'The Live Server side: connect over SFTP, FTPS or FTP, browse remote files, deploy with preview and rollback, and keep your project in two-way sync with the server.',
       actions: `${btn('Refresh', { act: 'refresh', ico: 'refresh' })}${btn('New Connection', { act: 'newConn', ico: 'plus', kind: 'primary', sm: false })}`,
     })}
     <div class="stack">
@@ -872,7 +1473,7 @@ export function mountDeploy (content) {
   content.appendChild(root)
   const q = new URLSearchParams(((location.hash || '').split('?')[1]) || '')
   const want = q.get('tab')
-  if (want && ['connections', 'browser', 'deploy', 'history'].includes(want)) ui.tab = want
+  if (want && ['connections', 'browser', 'deploy', 'sync', 'history'].includes(want)) ui.tab = want
   render()
   refreshData().then(async () => {
     if (root && ui.tab === 'browser' && ui.connId && !ui.entries) await loadEntries()
