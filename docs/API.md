@@ -143,6 +143,8 @@ Strictly the Live side: nothing here reads or writes local databases; local file
 | `mysql.tables` | `{ db }` | `[{ name, engine, rows, kb, collation }]` from `information_schema` |
 | `mysql.columns` | `{ db, table }` | `[{ field, type, nullable, key, def, extra }]` (`SHOW COLUMNS`) |
 | `mysql.size` | `{ db }` | `{ tables, kb }` |
+| `mysql.exportDatabase` | `{ name, file? }` | `{ ok, database, file, bytes }` — `mysqldump --routines --events --single-transaction --triggers --default-character-set=utf8mb4` into a `.sql` file (default `data/backups/exports/<db>-<stamp>.sql`). The dump has no `CREATE DATABASE` / `USE`, so it imports into any database |
+| `mysql.importFile` | `{ database, file }` | `{ ok, database, file, bytes, created }` — runs a `.sql` file into a local database, creating it (utf8mb4) when missing (`created: true`). A failing statement stops the import and the MySQL error is returned |
 
 ## Versions and Quick Apps
 
@@ -178,7 +180,19 @@ Strictly the Live side: nothing here reads or writes local databases; local file
 | `logs.tail` / `logs.app` | `{ name, lines }` | tail of a service log / the app log |
 | `dialog.pickFolder` | `{ title? }` | native folder picker |
 | `dialog.pickFile` | `{ title?, filters? }` | native single-file picker (also used by the connection dialog to pick an SSH key file) |
+| `dialog.pickSave` | `{ title?, defaultName?, filters? }` | `{ canceled, file }` — native save-file picker (database export target) |
 | `window.minimize` / `maximize` / `hide` / `close` | — | frameless window controls |
+
+## Notifications
+
+| Method | Arguments | Returns |
+| --- | --- | --- |
+| `notify.list` | — | `{ items, unread }` — newest first, up to 300 items from `usr/notifications.json` |
+| `notify.add` | `{ type, title, text?, action?, key? }` | `{ item, grouped }` — `type` is one of `success`, `error`, `warning`, `info`, `update`; an identical notification (same type + title + text) within 45 s bumps `count` on the newest item instead of adding a row (`grouped: true`). `action` is kept only with both `label` and `page` |
+| `notify.read` | `{ id }` | `{ ok }` — marks one item read |
+| `notify.readAll` | — | `{ ok, changed }` |
+| `notify.remove` | `{ id }` | `{ ok }` — removes one item from history |
+| `notify.clear` | — | `{ ok }` — empties the history |
 
 ## Events pushed to the renderer
 

@@ -156,11 +156,31 @@ are two strictly separated worlds (`docs/ARCHITECTURE.md`), built on three princ
 - [ ] **Advanced Database tools** (Module A remainder) — database wizard flow from Dashboard,
       users & permissions (create user, grant, change password, drop user), import / export
       (SQL, CSV, JSON, Excel), advanced backup & restore, database migration between servers
-- [ ] **Smart notification system** (Additional brief 01) — persistent centre, categories, read /
-      unread, toast + sound, settings, coming-soon management
-- [ ] **Dashboard Developer Quick Access Center** (Additional brief 06) — Database Management row,
-      Live Server & Deployment row, Development Tools row, Advanced Tools row; dynamic shortcuts,
-      bottom space filled, responsive; Free vs Premium tags
+      - [x] SQL import / export (0.10.0) — `mysql.exportDatabase` (mysqldump, portable dump without
+            `CREATE DATABASE` / `USE`) and `mysql.importFile` (creates the database with utf8mb4 when
+            missing, streams the dump into the mysql client), `dialog.pickSave`; Databases page
+            “Import SQL” button + per-row “Export”; dialogs in `ui/js/dbtools.js` shared with the
+            Quick Access Center; verified with a UTF-8 / quotes round-trip
+      - [ ] DB users & permissions, CSV / JSON / Excel export, advanced backup & restore, migration
+- [x] **Smart notification system** (Additional brief 01) — 0.10.0: `ui/js/toast.js` (one-at-a-time
+      queue, duplicate grouping with ×N counter, type caption + title + description + action button +
+      close, hover pause, auto-dismiss progress bar), `ui/js/sounds.js` (five Web Audio tones, volume +
+      per-type switches), persistent history `usr/notifications.json` (`electron/lib/notify.js`,
+      `notify.list/add/read/readAll/remove/clear`, 45 s grouping, max 300), Notification Center bell
+      with unread badge + popover (`ui/js/notify-center.js`: All / Success / Errors / Warnings /
+      Information / Updates tabs, unread dots, timestamps, click-to-read, action navigation, remove,
+      mark all read, clear history, Settings shortcut), progress toasts for background auto-sync,
+      Settings → Notifications & Sounds card (pop-ups, master sound, volume, per-type sounds, Test
+      sound, Open center, Clear history)
+- [x] **Dashboard Developer Quick Access Center** (Additional brief 06) — 0.10.0: `ui/js/quickaccess.js`
+      + dashboard section at the bottom of the page — Database Management, Live Server & Deployment,
+      Development Tools, Advanced Tools rows (6 cards each, 24 built-in) + 12 extra shortcuts pool;
+      live status per card (Available / Installed / Not installed from `state.tools`), Open / Install
+      pill; every shortcut runs a real feature (DB wizard / create / import / export dialogs, backups,
+      phpMyAdmin, deploy tabs, runtime managers, terminal, tool launch); Customize dialog (tick /
+      untick, move up/down inside a row, remove → pool, add from pool, Restore defaults, Cancel
+      discards, Apply saves `settings.quickAccess.layout` in `usr/config.json`); responsive 6 → 3
+      columns. Free vs Premium tags: not needed yet — every listed shortcut is a Free feature
 - [ ] **Subscription & licence pages** (Additional brief 02/03) — $19 / Year Premium page update
       (done 0.7.0), Licence & Device Management page, device limit 2, 7-day offline grace, signed
       entitlement, verification every 24 h, cloud licence server + website account portal
@@ -171,7 +191,8 @@ are two strictly separated worlds (`docs/ARCHITECTURE.md`), built on three princ
 ## 4. Order of execution
 1. ~~Phase G deployment core (FTP/FTPS/SFTP + preview + profiles + history/rollback)~~ — shipped in 0.8.0.
 2. Phase G remainder (DB users/import-export, notification centre, Quick Access Center, licence
-   pages).
+   pages). — SQL import/export, smart notification centre and the Quick Access Center shipped in
+   0.10.0; still open: DB users & permissions, CSV/JSON/Excel export, licence & device pages.
 3. Phase B cloud (portal, licence server, payments, Super Admin).
 4. Phase D code-signing + website.
 5. Everything else.

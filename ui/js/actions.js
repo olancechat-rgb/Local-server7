@@ -95,11 +95,12 @@ export async function doRestartAll () {
 }
 
 export async function doBackup () {
-  const stop = toast('Backing up every database…', 'info', 1500)
+  const stop = toast('Backing up every database…', 'info', 1500, { sound: false, history: false })
   try {
     const res = await call('mysql.backup')
     const dir = res && res.dir ? String(res.dir).split(/[\\/]/).slice(-2).join('\\') : ''
-    toast(res && res.count ? `Backup written — ${res.count} database(s) → ${dir}` : 'Backup finished', 'ok')
+    if (res && res.count) toast(`Backup complete — ${res.count} database${res.count === 1 ? '' : 's'}`, 'ok', 5600, { title: 'Backup complete', text: `${res.count} database${res.count === 1 ? '' : 's'} written to ${dir}` })
+    else toast('Backup finished', 'ok')
   } catch (err) { fail(err) } finally { stop() }
 }
 
@@ -496,6 +497,9 @@ function showInstallResult (ctx, app, res, clean) {
   done.className = 'btn primary'
   done.innerHTML = '<span>Done</span>'
   done.addEventListener('click', () => ctx.close())
+  toast(`${app.name} installed successfully`, 'ok', 6000, {
+    text: res.url ? `${app.name} is ready — open ${res.url}` : `${app.name} is now ready to use.`,
+  })
   ctx.footer.appendChild(open)
   ctx.footer.appendChild(folder)
   ctx.footer.appendChild(done)
@@ -504,6 +508,8 @@ function showInstallResult (ctx, app, res, clean) {
 
 /* --------------------------------------------------- devtools launch ------ */
 const TOOL_DOWNLOADS = {
+  git: 'https://git-scm.com/download/win',
+  composer: 'https://getcomposer.org/download/',
   docker: 'https://www.docker.com/products/docker-desktop/',
   vscode: 'https://code.visualstudio.com/',
   postman: 'https://www.postman.com/downloads/',

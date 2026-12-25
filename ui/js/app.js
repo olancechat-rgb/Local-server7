@@ -47,7 +47,7 @@ const PAGE_MOUNTS = {
 import { icon } from './icons.js'
 import { esc } from './dom.js'
 import { showAbout, showUpdatePrompt, checkForUpdates, fail } from './actions.js'
-import { toast } from './toast.js'
+import { toast, initNotifications } from './toast.js'
 
 let cleanup = null
 let lastPage = 'dashboard'
@@ -159,6 +159,7 @@ function start () {
 
   route()
   startLoops()
+  initNotifications()
 
   boot().catch((err) => { console.error(err); if (!state.boot) fail(err) })
 

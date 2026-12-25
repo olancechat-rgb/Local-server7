@@ -421,3 +421,95 @@ button.svc-pill:active { box-shadow: inset 0 1px 2px rgba(20, 30, 50, 0.35); }
   .dash-row.row-tools, .dash-row.row-bottom { grid-template-columns: minmax(0, 1fr); }
   .brand-art { width: 80%; opacity: 0.9; }
 }
+
+/* ------------------------------------------------- quick access center --- */
+.qac-section { display: flex; flex-direction: column; gap: 7px; }
+.qac-section .panel-head .h-sub { font-size: 14.5px; font-weight: 600; opacity: 0.92; }
+.qac-panel { padding: 9px 10px 10px; }
+.qac-groups { display: flex; flex-direction: column; gap: 9px; }
+.qac-group { display: flex; flex-direction: column; gap: 5px; }
+.qac-glabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #2c4a7d;
+}
+.qac-glabel::after { content: ""; flex: 1 1 auto; height: 1px; background: linear-gradient(90deg, #aeb9c8 0%, rgba(174, 185, 200, 0) 92%); }
+.qac-glabel .qac-gn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #c9d3e0;
+  color: #2a3e5f;
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+.qac-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.qac-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  height: 62px;
+  padding: 5px 8px 6px 7px;
+  border: 1px solid #a4abb6;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fdfefe 0%, #f3f5f7 7%, #e6e9ed 34%, #dbdfe5 66%, #d0d5dd 100%);
+  box-shadow: inset 0 1px 0 #ffffff, inset 1px 0 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(26, 38, 58, 0.2);
+  text-align: left;
+  color: #0c0c0c;
+  overflow: hidden;
+}
+.qac-card::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 5px;
+  pointer-events: none;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 38%);
+}
+.qac-card:hover { border-color: #7d9cc6; background: linear-gradient(180deg, #ffffff 0%, #f4f8fd 7%, #e9eff7 34%, #dde5f0 66%, #d2dbe8 100%); }
+.qac-card:active { background: linear-gradient(180deg, #dfe5ec 0%, #eef1f5 45%, #dfe4ea 100%); box-shadow: inset 0 1px 2px rgba(20, 30, 50, 0.28); }
+.qac-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.qac-ico { width: 27px; height: 27px; flex: none; }
+.qac-ico svg { width: 100%; height: 100%; }
+.qac-name { flex: 1 1 auto; min-width: 0; font-size: 13.5px; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qac-bot { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding-left: 34px; min-width: 0; }
+.qac-status { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 11px; font-weight: 600; color: #4f5b6b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qac-status i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c8ffc0 0%, #46cf58 48%, #1f9a37 100%); box-shadow: 0 0 3px rgba(50, 190, 80, 0.65), inset 0 0 0 1px rgba(0, 60, 20, 0.3); }
+.qac-status.off { color: #7a8390; }
+.qac-status.off i { background: radial-gradient(circle at 35% 30%, #f2f3f5 0%, #c3c9d1 55%, #9aa3af 100%); box-shadow: inset 0 0 0 1px rgba(50, 60, 80, 0.3); }
+.qac-status.wait i { background: radial-gradient(circle at 35% 30%, #ffe7a8 0%, #f2a51c 55%, #b07408 100%); }
+.qac-do {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 21px;
+  padding: 0 10px;
+  border: 1px solid #8a929d;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #ffffff 0%, #eceef1 45%, #d3d7dd 55%, #e2e5ea 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 1px rgba(30, 42, 64, 0.2);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #24344d;
+  line-height: 1;
+  white-space: nowrap;
+}
+.qac-card:hover .qac-do { border-color: #2a5a9e; background: linear-gradient(180deg, #ffffff 0%, #eaf2fd 45%, #cbdcf5 55%, #dde9fa 100%); color: #123b75; }
+.qac-card.is-missing .qac-ico { opacity: 0.55; filter: grayscale(0.55); }
+.qac-none { padding: 14px 10px; }
+@media (max-width: 1120px) {
+  .qac-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

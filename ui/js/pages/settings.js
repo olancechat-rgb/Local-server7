@@ -5,6 +5,9 @@
 import { call } from '../bridge.js'
 import { state, settings, subscribe, refreshBootstrap, refreshServices, emit } from '../state.js'
 import { toast } from '../toast.js'
+import { playSound } from '../sounds.js'
+import { notifyClear } from '../notify.js'
+import { openCenter } from '../notify-center.js'
 import { esc } from '../dom.js'
 import { icon } from '../icons.js'
 import { confirmBox } from '../dialogs.js'
@@ -35,6 +38,37 @@ function textRow (name, hint, key, value, opts = {}) {
   </div>`
 }
 
+function notifCard (s) {
+  const n = s.notifications || {}
+  const snd = n.sounds || {}
+  const vol = n.volume === undefined || n.volume === null ? 40 : Math.max(0, Math.min(100, Number(n.volume) || 0))
+  return `<div id="set-notifications">${card({ ico: 'bell', title: 'Notifications & Sounds', flush: true, body: `
+    ${checkRow('Show notification pop-ups', 'Smart toasts in the bottom-right corner — one at a time, duplicates grouped with a ×N counter, close button and an optional action button. Turn off to keep only the Notification Center history.', 'notifications.toasts', n.toasts !== false)}
+    ${checkRow('Notification sounds', 'Short generated tones for notifications. Nothing is downloaded — every sound is built into the app.', 'notifications.sound', n.sound !== false)}
+    <div class="set-row">
+      <div class="set-copy"><div class="set-name">Master volume</div><div class="set-hint">Default 40%. Every notification sound plays at this volume.</div></div>
+      <div class="set-ctl set-vol">
+        <input type="range" class="vol-range" id="notif-vol" min="0" max="100" step="5" value="${vol}" aria-label="Master volume">
+        <span class="vol-num" id="notif-vol-num">${vol}%</span>
+      </div>
+    </div>
+    <div class="set-sub">Sound per notification type</div>
+    ${checkRow('Success sound', 'Played when an operation succeeds — installs, backups, exports, transfers.', 'notifications.sounds.success', snd.success !== false)}
+    ${checkRow('Error sound', 'Played when something fails — a lower, distinct tone.', 'notifications.sounds.error', snd.error !== false)}
+    ${checkRow('Warning sound', 'Played for warnings and things that need attention.', 'notifications.sounds.warning', snd.warning !== false)}
+    ${checkRow('Information sound', 'Played for information messages.', 'notifications.sounds.info', snd.info !== false)}
+    ${checkRow('Update sound', 'Played for software-update notifications.', 'notifications.sounds.update', snd.update !== false)}
+    <div class="set-row">
+      <div class="set-copy"><div class="set-name">Preview &amp; history</div><div class="set-hint">Hear the current volume, open the Notification Center, or clear its history.</div></div>
+      <div class="set-ctl">
+        <button type="button" class="btn sm" data-act="testSound">${icon('play')}<span>Test sound</span></button>
+        <button type="button" class="btn sm" data-act="openNotifCenter">${icon('bell')}<span>Open center</span></button>
+        <button type="button" class="btn sm danger-outline" data-act="clearNotifs">${icon('trash')}<span>Clear history</span></button>
+      </div>
+    </div>
+  ` })}</div>`
+}
+
 function get (obj, path) {
   let cur = obj
   for (const p of String(path).split('.')) { if (cur == null) return undefined; cur = cur[p] }
@@ -58,6 +92,7 @@ function render () {
           ${checkRow('Keep the tray icon', 'The tray menu can start/stop services and open the dashboard even when the window is closed.', 'startup.tray', s.startup?.tray !== false)}
           ${checkRow('Stop services when the app quits', 'Nothing keeps running in the background after Local Server 7 exits.', 'startup.stopOnExit', !!s.startup?.stopOnExit)}
         ` })}
+        ${notifCard(s)}
         ${card({ ico: 'globe', title: 'Web server & domains', flush: true, body: `
           ${selectRow('Web server', 'Apache loads PHP as a module (thread-safe builds). Nginx serves PHP through FastCGI and supports every build.', 'web.server', s.web?.server || 'apache', [['apache', 'Apache'], ['nginx', 'Nginx']])}
           ${textRow('Local TLD', 'Suffix for project domains. “test” gives my-app.test — avoid “local” on Windows.', 'web.tld', s.web?.tld || 'test', { width: 120 })}
@@ -143,6 +178,13 @@ function validPort (key, val) {
   return Number.isInteger(val) && val >= 1 && val <= 65535
 }
 
+function onVolInput (e) {
+  if (e.target && e.target.id === 'notif-vol') {
+    const num = root && root.querySelector('#notif-vol-num')
+    if (num) num.textContent = (Number(e.target.value) || 0) + '%'
+  }
+}
+
 export function mountSettings (content) {
   root = document.createElement('div')
   root.className = 'page'
@@ -153,6 +195,14 @@ export function mountSettings (content) {
   loadPma()
 
   const onChange = async (e) => {
+    if (e.target && e.target.id === 'notif-vol') {
+      const v = Math.max(0, Math.min(100, Number(e.target.value) || 0))
+      const num = root && root.querySelector('#notif-vol-num')
+      if (num) num.textContent = v + '%'
+      await patch({ notifications: { volume: v } }, 'Volume saved')
+      render()
+      return
+    }
     const el = e.target.closest('[data-key]')
     if (!el) return
     const key = el.dataset.key
@@ -187,6 +237,14 @@ export function mountSettings (content) {
     openFolder: () => openInstallFolder(),
     checkUpdates: () => checkForUpdates(true),
     openUpdates: () => { location.hash = 'updates' },
+    testSound: () => { const ok = playSound('success', { force: true }); if (!ok) toast('Sound could not be played — raise the master volume above 0%', 'warn') },
+    openNotifCenter: () => openCenter(),
+    clearNotifs: async () => {
+      const ok = await confirmBox({ title: 'Clear notification history', text: 'Remove every notification from the Notification Center history? New notifications still arrive afterwards.', okLabel: 'Clear history', danger: true, ico: 'warn' })
+      if (!ok) return
+      await notifyClear()
+      toast('Notification history cleared', 'ok')
+    },
     pmaOpen: () => openDatabaseUi(),
     pmaRefresh: (t) => withBusy(t, () => guard(async () => { const r = await call('phpmyadmin.refresh'); toast(r.ok ? 'phpMyAdmin config refreshed' : 'Could not refresh phpMyAdmin config', r.ok ? 'ok' : 'info'); await loadPma() })),
     pmaInstall: async (t) => {
@@ -214,5 +272,13 @@ export function mountSettings (content) {
   root.addEventListener('change', onChange)
 
   const unsub = subscribe((evt) => { if (evt === 'update' && root) render() })
-  return () => { unwire(); unsub(); root.removeEventListener('change', onChange); root = null }
+  root.addEventListener('input', onVolInput)
+
+  // Settings → Notifications & Sounds (opened from the Notification Center's Settings button)
+  const wantFocus = new URLSearchParams(((location.hash || '').split('?')[1]) || '').get('focus') === 'notifications'
+  const focusNotif = () => { if (wantFocus && root) setTimeout(() => { const el = root && root.querySelector('#set-notifications'); if (el) el.scrollIntoView({ block: 'center' }) }, 120) }
+  focusNotif()
+  loadPma().then(focusNotif)
+
+  return () => { unwire(); unsub(); root.removeEventListener('change', onChange); root.removeEventListener('input', onVolInput); root = null }
 }

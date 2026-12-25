@@ -11,6 +11,7 @@ import { openDialog, confirmBox, messageBox } from '../dialogs.js'
 import { guard, fail, openDatabaseUi, showManageServices } from '../actions.js'
 import { pageTop, card, pill, note, emptyBox, btn, wire, fmtDate, withBusy } from '../ui-kit.js'
 import { openDatabaseWizard, newDatabaseDialog } from '../dbwizard.js'
+import { openImportDialog, openExportDialog } from '../dbtools.js'
 
 let root = null
 let dbs = []
@@ -38,6 +39,7 @@ function dbRows () {
     <td class="num">${esc(sizes[name] !== undefined ? bytes(sizes[name]) : '…')}</td>
     <td class="actions">
       <button type="button" class="btn sm" data-act="tables" data-db="${esc(name)}" title="List tables">${icon('layers')}<span>Tables</span></button>
+      <button type="button" class="btn sm" data-act="export" data-db="${esc(name)}" title="Export this database to a .sql file">${icon('upload')}<span>Export</span></button>
       <button type="button" class="btn sm danger-outline" data-act="drop" data-db="${esc(name)}" title="Drop database">${icon('trash')}<span>Drop</span></button>
     </td>
   </tr>`).join('')
@@ -115,6 +117,7 @@ function render () {
         ${btn('Database Wizard', { act: 'wizard', ico: 'database' })}
         ${btn('phpMyAdmin', { act: 'pma', ico: 'phpmyadmin' })}
         ${btn('Refresh', { act: 'refresh', ico: 'refresh' })}
+        ${btn('Import SQL', { act: 'import', ico: 'download', attrs: running ? '' : 'disabled' })}
         ${btn('Backup all databases', { act: 'backup', ico: 'save', kind: 'primary', sm: false, attrs: running ? '' : 'disabled' })}`,
     })}
     <div class="grid-2" style="grid-template-columns:minmax(0, 1.15fr) minmax(0, 1fr)">
@@ -246,6 +249,8 @@ export function mountDatabases (content) {
     wizard: () => openDatabaseWizard({ onChanged: () => load(true) }),
     newDb: () => newDatabaseDialog({ onDone: () => load(true) }),
     tables: (t) => showTables(t.dataset.db),
+    export: (t) => openExportDialog({ database: t.dataset.db, onDone: () => load(true) }),
+    import: () => openImportDialog({ onDone: () => load(true) }),
     drop: async (t) => {
       const name = t.dataset.db
       const ok = await confirmBox({ title: 'Drop database', text: `Permanently delete the database <b>${esc(name)}</b> and all of its tables? This cannot be undone.`, okLabel: 'Drop database', danger: true, ico: 'warn' })

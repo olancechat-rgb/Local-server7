@@ -6,6 +6,7 @@ import { call } from './bridge.js'
 import { icon, mountSprite } from './icons.js'
 import { state, subscribe, restartService, webServerId } from './state.js'
 import { $, esc } from './dom.js'
+import { mountNotificationBell } from './notify-center.js'
 import {
   navigate, openWebRoot, openInstallFolder, openConfig, openLogsFolder,
   openLocalhost, openDatabaseUi, openMailbox, openTerminal,
@@ -201,6 +202,7 @@ export function mountShell () {
   window.addEventListener('blur', closeDropdown)
 
   renderTitlebar()
+  mountNotificationBell()
   subscribe((evt) => { if (evt === 'boot' || evt === 'update' || evt === 'services') renderTitlebar() })
 }
 

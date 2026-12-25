@@ -466,6 +466,12 @@ ${[
     <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M16 3.6 V15"/><path d="M8.4 8.2 a11 11 0 1 0 15.2 0"/></g>
   `),
   S('mail', `<rect x="4" y="8" width="24" height="17" rx="2" fill="#3b78c9"/><path d="M5 10 L16 19 L27 10" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M5 24 L12.5 17 M27 24 L19.5 17" stroke="#1c4c9e" stroke-width="1.6"/>`),
+  S('bell', `
+    <defs><linearGradient id="i-bell-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4b8"/><stop offset=".45" stop-color="#ffce33"/><stop offset="1" stop-color="#cf8300"/></linearGradient></defs>
+    <path d="M16 3.8 C10.8 3.8 8.1 7.7 8.1 12.4 v5.2 c0 2.4 -1.5 4.1 -3.3 5.3 v1.6 h22.4 v-1.6 c-1.8 -1.2 -3.3 -2.9 -3.3 -5.3 v-5.2 C23.9 7.7 21.2 3.8 16 3.8 Z" fill="url(#i-bell-g)" stroke="#885500" stroke-width="1.5" stroke-linejoin="round"/>
+    <ellipse cx="12.5" cy="11" rx="2.1" ry="4.2" fill="#ffffff" opacity=".5" transform="rotate(16 12.5 11)"/>
+    <circle cx="16" cy="27.2" r="2.5" fill="#885500"/>
+  `),
   S('x-mark', `<path d="M7 7 L25 25 M25 7 L7 25" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>`),
   S('plus', `
     <defs><radialGradient id="i-plus-g" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#a8f083"/><stop offset=".5" stop-color="#3bb43e"/><stop offset="1" stop-color="#187a20"/></radialGradient></defs>

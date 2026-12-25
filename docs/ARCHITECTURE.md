@@ -11,6 +11,8 @@ no database of its own and no registry footprint — the portable folder is the 
 │   databases · tools · terminal · git · ai · deploy · php · node · python · languages ·          │
 │   performance · security · settings · about · updates · premium                                  │
 │ ui/js/pages/*.js  one module per page      ui/js/ui-kit.js · dialogs.js · toast.js · actions.js│
+│ ui/js/toast.js · sounds.js · notify.js · notify-center.js   smart notifications + history bell │
+│ ui/js/quickaccess.js  dashboard Developer Quick Access Center      ui/js/dbtools.js  SQL I/O  │
 │ ui/js/bridge.js  call(method, args) → window.ls7.invoke + on(event) for state/log/progress      │
 └──────────────────────────────────────────────┬──────────────────────────────────────────────────┘
                          contextBridge  │  IPC  ls7:invoke / ls7:event
@@ -20,6 +22,7 @@ no database of its own and no registry footprint — the portable folder is the 
 │ electron/lib/…     services (supervisor), mysql, dbengines, projectdb, deployguard, sites,       │
 │                    hosts, certs, configs, discovery, php, phpmyadmin, versions, apps, premium,   │
 │                    updates, ports, stats, developer, servers, creds, transfer, deploy, sync,     │
+│                    notify                                                                        │
 │                    logger, store, paths                                                          │
 └──────────────────────────────────────────────┬──────────────────────────────────────────────────┘
                                                │ spawn / taskkill / netstat / PowerShell  ·  FTP/FTPS/SFTP
@@ -204,6 +207,23 @@ Rules the engine enforces (not just the UI):
 Deliberately still open from the brief: database migration (Module F). Remote-database migration
 stays a separate future module — the Live page never touches local databases.
 
+## Smart notifications, Quick Access Center & database import/export (0.10.0)
+
+**Notification pipeline.** Every feature keeps calling `toast(text, kind, ms, opts)` (kinds `ok` / `bad` / `warn` / `info` / `update`). `ui/js/toast.js` turns one call into a smart notification:
+
+- **One at a time.** Extra notifications wait in a queue; the current toast slides out (190 ms) before the next appears — they never stack up in the corner.
+- **Duplicate grouping.** Repeating the same notification while it is on screen (or queued) bumps a `×N` counter on the existing toast and restarts its timer instead of showing a second one. Keyed by `type|title|text` unless `opts.key` is given.
+- **Anatomy.** Type caption (`SUCCESS` / `ERROR` / `WARNING` / `INFORMATION` / `UPDATE`), bold title (`.t-text`), optional short description (`.t-desc`), optional action button (`.t-action` → navigates to a page), auto-dismiss progress bar, close button. Hover pauses the timer; a click dismisses.
+- **Opts.** `{ title, text, action: { label, page }, key, sound, history, force }` — `history: false` keeps a notification out of the Notification Center, `sound: false` silences it, `force: true` shows it even when pop-ups are switched off.
+- **Sounds.** `ui/js/sounds.js` synthesizes five short tones with the Web Audio API (`success`, `error`, `warning`, `info`, `update`) — no audio assets, CSP-safe. Volume (0–100, default 40), the master sound switch and per-type switches live in `settings.notifications`; `playSound(profile, { force: true })` is the Settings → “Test sound” path.
+- **History.** Every toast (unless `history: false`) is also recorded through `notify.add` into `usr/notifications.json` (`electron/lib/notify.js`). `ui/js/notify.js` keeps a renderer cache (optimistic updates, `subscribeNotify`), `ui/js/notify-center.js` renders the title-bar bell (`#tb-bell` with unread badge capped at `99+`) and the popover: All / Success / Errors / Warnings / Information / Updates tabs with counts, unread dots, relative timestamps (Today / Yesterday / date), click-to-read, action navigation, remove-one, mark all read, clear history (confirm dialog) and a Settings shortcut that opens `settings?focus=notifications`.
+- **Progress notifications.** `progressToast(key, { title, text, percent })` returns `{ update(patch), finish({ kind, title, text, history }) }`: a sticky silent toast with a progress bar for long-running work. `initNotifications()` listens to `ls7:progress` events with `kind: "sync-auto"` and shows an “Automatic sync” progress toast only once the pass really does work (`snapshot` → `apply` → `verify`); connecting / planning / no-op passes stay silent, and a failure without a progress toast becomes a plain error toast.
+- **Settings → Notifications & Sounds.** `#set-notifications` card: pop-ups on/off (`notifications.toasts`), sounds on/off (`notifications.sound`), master volume slider (`notifications.volume`), five per-type sound switches (`notifications.sounds.*`), “Test sound”, “Open center”, “Clear history”. All persisted through `settings.patch` into `usr/config.json`.
+
+**Developer Quick Access Center.** `ui/js/quickaccess.js` owns the shortcut catalogue and `ui/js/pages/dashboard.js` renders it as the last dashboard section (`.qac-section`, `#qac-groups`): four rows — Database Management, Live Server & Deployment, Development Tools, Advanced Tools — of six cards each (24 built-in shortcuts) plus a pool of 12 extra shortcuts under “Custom Shortcuts”. Each card shows an icon, label, live status (`Available` for features, `Installed` / `Not installed` from `state.tools` for dev tools) and an Open / Install pill; every shortcut runs a real feature (`qaRun`): database wizard / create / import / export dialogs, phpMyAdmin, navigation to pages (`deploy?tab=…` deep links), tool launch, terminal. The layout is `settings.quickAccess.layout` (`[{ id, enabled }]`, `null` = built-in 24) so it is stored in `usr/config.json`. “Customize »” opens a dialog to tick/untick shortcuts, move them up/down inside their row, remove them (they fall back into the pool) and add pool shortcuts; changes apply on **Apply changes** via `settings.patch`, Cancel discards, Restore defaults resets the built-in list.
+
+**Database import / export.** `electron/lib/mysql.js` adds `exportDatabase` (`mysqldump --routines --events --single-transaction --triggers --default-character-set=utf8mb4`, no `CREATE DATABASE` / `USE`, default target `data/backups/exports/<db>-<stamp>.sql`) and `importFile` (validates the file, creates the database with utf8mb4 when missing, streams the dump into the mysql client and returns `{ created }`); `databaseExists()` queries `information_schema` so it works without the in-process service state. `api.js` exposes `mysql.exportDatabase`, `mysql.importFile` and `dialog.pickSave`. UI: `ui/js/dbtools.js` dialogs (database select, save target, import mode existing / new, inline errors, MySQL-stopped notice with a Start MySQL button) opened from the Databases page (“Import SQL” in the page header, “Export” on every row) and from the Quick Access Center.
+
 ## Configuration generation
 
 `electron/lib/configs.js` writes the whole server config from settings + sites, every time:
@@ -224,7 +244,7 @@ hand-edited state. “Reload” re-runs the generator and restarts only the web 
 
 | File | Owner | Purpose |
 | --- | --- | --- |
-| `usr/config.json` | `lib/store.js` | settings tree (appearance, ports, runtimes, startup, php, mysql, updates, premium) |
+| `usr/config.json` | `lib/store.js` | settings tree (appearance, ports, runtimes, startup, php, mysql, updates, premium, notifications, quickAccess) |
 | `usr/sites.json` | `lib/sites.js` | site records: name, domain, framework, php, ssl, aliases |
 | `usr/state.json` | `lib/services.js` | pids of services started by this app |
 | `usr/hosts.map` | `lib/hosts.js` | hosts entries this app wrote, so they can be removed again |
@@ -238,6 +258,7 @@ hand-edited state. “Reload” re-runs the generator and restarts only the web 
 | `data/backups/deploy/<deployId>/` | `lib/deploy.js` | remote snapshot (`files/` + `manifest.json`) taken before every deployment that replaces or deletes files — used by rollback |
 | `usr/sync-profiles.json` | `lib/sync.js` | sync profiles: project ↔ server + folder, mode (`two-way` / `to-live` / `to-local`), options, `autoSync` (default off) + `autoIntervalMin`, last sync time |
 | `usr/sync-state.json` | `lib/sync.js` | last-synced baseline per `project\|serverId\|remoteDir`: per-file size, local mtime, SHA-256 and remote size + mtime — drives changed / conflict detection |
+| `usr/notifications.json` | `lib/notify.js` | Notification Center history: newest-first list of `{ id, type, title, text, action, at, read, count }`, max 300 items; identical notifications inside 45 s bump `count` instead of adding a row |
 | `data/backups/sync/<jobId>/` | `lib/sync.js` | both-sides snapshot before a sync (`remote/<rel>`, `local/<rel>`, `manifest.json`) — used by undo |
 
 `store.js` merges defaults deeply, strips a UTF-8 BOM and writes atomically (`.tmp` + rename), so a
@@ -300,3 +321,5 @@ mapping, deployment environment protection)._
 _Revised 2026-12-25 (0.8.0): Live Server File Transfer & Deployment built — creds, servers,
 transfer (FTP / FTPS / SFTP), deploy (profiles, preview plan, snapshot, verify, rollback, remote
 browser, download) and the File Transfer & Deployment page; state files and security notes added._
+
+_Revised 2026-12-25 (0.10.0): smart notification pipeline (queue, duplicate grouping, sounds, persistent history in `usr/notifications.json`, Notification Center bell, progress toasts, Settings → Notifications & Sounds), Developer Quick Access Center on the dashboard with Customize dialog and `settings.quickAccess.layout`, and database import/export (`mysql.exportDatabase` / `mysql.importFile` / `dialog.pickSave`, dbtools dialogs, Databases page buttons)._

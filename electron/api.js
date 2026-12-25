@@ -30,6 +30,7 @@ const projectdb = require('./lib/projectdb')
 const serversLib = require('./lib/servers')
 const deployLib = require('./lib/deploy')
 const syncLib = require('./lib/sync')
+const notifyLib = require('./lib/notify')
 const toolkit = require('./lib/toolkit')
 const uninstall = require('./lib/uninstall')
 const certs = require('./lib/certs')
@@ -656,6 +657,16 @@ const handlers = {
   'mysql.tables': async ({ db }) => mysql.tables(db),
   'mysql.columns': async ({ db, table }) => mysql.columns(db, table),
   'mysql.size': async ({ db }) => mysql.databaseSize(db),
+  'mysql.exportDatabase': async ({ name, file } = {}) => mysql.exportDatabase(name, file),
+  'mysql.importFile': async ({ database, file } = {}) => mysql.importFile(database, file),
+
+  /* --------------------------------------------------------- notifications */
+  'notify.list': async () => notifyLib.list(),
+  'notify.add': async (input) => notifyLib.add(input || {}),
+  'notify.read': async ({ id } = {}) => notifyLib.markRead(id),
+  'notify.readAll': async () => notifyLib.markAllRead(),
+  'notify.remove': async ({ id } = {}) => notifyLib.remove(id),
+  'notify.clear': async () => notifyLib.clear(),
 
   /* -------------------------------------------------------------- versions */
   'versions.manifest': async ({ refresh }) => versions.manifest({ refresh: !!refresh }),
@@ -780,6 +791,12 @@ const handlers = {
   'phpmyadmin.state': async () => phpmyadmin.state(),
   'phpmyadmin.install': async ({ zip } = {}) => phpmyadmin.install({ zip, onProgress: (p) => services.emit('progress', { app: 'phpmyadmin', ...p }) }),
   'phpmyadmin.refresh': async () => ({ ok: phpmyadmin.refresh(), ...phpmyadmin.state() }),
+  'dialog.pickSave': async ({ title, defaultName, filters } = {}) => {
+    const { dialog, BrowserWindow } = require('electron')
+    const win = BrowserWindow.getAllWindows()[0]
+    const res = await dialog.showSaveDialog(win, { title: title || 'Save file', defaultPath: defaultName || undefined, filters: filters || undefined })
+    return { canceled: res.canceled, file: res.canceled ? null : res.filePath }
+  },
   'dialog.pickFile': async ({ title, filters }) => {
     const { dialog, BrowserWindow } = require('electron')
     const win = BrowserWindow.getAllWindows()[0]

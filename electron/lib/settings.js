@@ -86,6 +86,25 @@ const DEFAULTS = {
     accountUrl: 'https://localserver7.com/login',
     licenseServer: '',
   },
+  notifications: {
+    // Smart notifications: pop-ups (toasts), generated sounds, master volume.
+    // The notification history is kept in usr/notifications.json either way.
+    toasts: true,
+    sound: true,
+    volume: 40,
+    sounds: {
+      success: true,
+      error: true,
+      warning: true,
+      info: true,
+      update: true,
+    },
+  },
+  quickAccess: {
+    // Dashboard → Developer Quick Access Center. null = the built-in layout;
+    // otherwise an ordered list of { id, enabled } entries.
+    layout: null,
+  },
   ui: {
     lastPage: 'dashboard',
   },

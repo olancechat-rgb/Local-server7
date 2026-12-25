@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.10.0 - 2026-12-25
+
+### Added
+- **Smart notifications** — the toast system was rebuilt: one notification at a time (extras wait
+  in a queue), duplicate grouping with a **×N** counter, type caption (SUCCESS / ERROR / WARNING /
+  INFORMATION / UPDATE), bold title + short description, optional action button, close button,
+  hover to pause the timer, auto-dismiss progress bar
+- **Notification sounds** — five short tones generated with the Web Audio API (success, error,
+  warning, info, update) — nothing is downloaded; master sound switch, master volume (default
+  40%), per-type switches and a **Test sound** button in Settings
+- **Notification Center** — bell in the title bar with an unread badge (capped at 99+) and a
+  popover history: All / Success / Errors / Warnings / Information / Updates tabs with counts,
+  unread dots, Today / Yesterday / date timestamps, click an item to mark it read, action
+  navigation, remove one, Mark all read, Clear history (with confirm) and a Settings shortcut;
+  history is persisted in `usr/notifications.json` (max 300; identical notifications within 45 s
+  group into one row with a count)
+- **Progress notifications** — sticky progress toast for long-running work; background automatic
+  sync shows an “Automatic sync” progress toast only when it really has files to change (a no-op
+  pass stays silent, a failure becomes an error toast)
+- **Settings → Notifications & Sounds** card — notification pop-ups on/off, notification sounds
+  on/off, master volume slider, five per-type sound switches, Test sound, Open center, Clear
+  history
+- **Developer Quick Access Center** on the dashboard (the last section of the page): Database
+  Management, Live Server & Deployment, Development Tools and Advanced Tools rows of six shortcut
+  cards each (24 built in) plus a pool of 12 extra shortcuts; each card shows a live status
+  (Available, or Installed / Not installed for dev tools) and an Open / Install pill; every
+  shortcut runs a real feature — database wizard / create / import / export dialogs, backup, SQL
+  export, phpMyAdmin, deploy tabs, runtime managers, framework installer, AI assistant, terminal
+  and dev-tool launch
+- **Customize Quick Access Center** — tick/untick shortcuts, move them up/down inside their row,
+  remove them (they fall back into the “Add a shortcut” pool), add pool shortcuts, Restore
+  defaults, Cancel discards, Apply changes saves the layout in `usr/config.json`
+- **Database export / import (SQL)** — export any local database to a portable `.sql` dump
+  (`mysqldump --routines --events --single-transaction --triggers`, no CREATE DATABASE / USE;
+  default folder `data/backups/exports/`) and import a `.sql` file into an existing database or a
+  new one (created with utf8mb4 when missing); Databases page gets **Import SQL** in the header and
+  **Export** on every row; the dialogs show database select, save target, existing/new mode,
+  inline MySQL errors and a “Start MySQL” note when the server is stopped
+- New API methods `notify.list`, `notify.add`, `notify.read`, `notify.readAll`, `notify.remove`,
+  `notify.clear`, `mysql.exportDatabase`, `mysql.importFile`, `dialog.pickSave` documented in
+  `docs/API.md`; new settings blocks `notifications` and `quickAccess`; new state file
+  `usr/notifications.json` documented in `docs/ARCHITECTURE.md`; ROADMAP Phase G marks the smart
+  notification system, the Quick Access Center and SQL import/export as shipped
+
+### Fixed
+- Progress toasts kept their sticky “info” look after finishing — the toast is now repainted as
+  the finished success / error / warning notification
+- A failed automatic sync that had no progress toast lost its error message — the message is now
+  shown in the toast description
+- Quick Access Center Customize dialog: the up/down arrows were disabled for every row inside a
+  group and moved the wrong entries — reordering now works inside each row
+
 ## 0.9.0 - 2026-12-25
 
 ### Added

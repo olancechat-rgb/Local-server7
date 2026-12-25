@@ -6,6 +6,7 @@
  */
 const fs = require('fs')
 const path = require('path')
+const { spawn } = require('child_process')
 const { paths } = require('./paths')
 const settings = require('./settings')
 const discovery = require('./discovery')
@@ -105,6 +106,13 @@ async function listDatabases () {
   }
 }
 
+/** Does a database exist? Asks information_schema directly (no service state needed). */
+async function databaseExists (name) {
+  const db = safeDbName(name)
+  const out = await query("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '" + db.replace(/'/g, "''") + "'", null, { limit: 1 })
+  return out.ok && out.rows.length > 0
+}
+
 function safeDbName (name) {
   const clean = String(name).trim().replace(/[^A-Za-z0-9_]/g, '_')
   if (!clean) throw new Error('Invalid database name')
@@ -158,6 +166,64 @@ async function backupAll () {
   return { ok: true, dir, files, count: files.length }
 }
 
+/** Trim mysql's stderr down to the useful error line. */
+function cleanError (text, code) {
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim())
+    .filter((l) => l && !/^mysql(?:dump)?: \[Warning\]/i.test(l))
+  return lines.slice(-3).join(' ') || `mysql exited ${code}`
+}
+
+/** Dump one database to a .sql file. No USE / CREATE DATABASE lines, so the
+ *  file can be imported into any database name. */
+async function exportDatabase (name, file) {
+  const rt = runtime()
+  if (!rt || !rt.dump) throw new Error('mysqldump not found')
+  const db = safeDbName(name)
+  if (!(await databaseExists(db))) throw new Error(`Database “${db}” does not exist on this server`)
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 13)
+  const target = file ? path.resolve(String(file)) : path.join(paths.backups, 'exports', `${db}-${stamp}.sql`)
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  const args = [...baseArgs(), '--routines', '--events', '--single-transaction', '--triggers', '--default-character-set=utf8mb4', db, '--result-file', target]
+  const res = await run(rt.dump, args, { timeout: 600000 })
+  if (res.code !== 0) {
+    try { fs.unlinkSync(target) } catch {}
+    throw new Error(cleanError((res.stderr || '') + '\n' + (res.stdout || ''), res.code))
+  }
+  let bytes = 0
+  try { bytes = fs.statSync(target).size } catch { /* odd, but the dump was written */ }
+  logger.info('mysql', `database ${db} exported → ${target} (${bytes} bytes)`)
+  return { ok: true, database: db, file: target, bytes }
+}
+
+/** Run a .sql dump into a database. The database is created when it is missing. */
+async function importFile (database, file) {
+  const db = safeDbName(database)
+  if (!file || !fs.existsSync(file)) throw new Error('Pick a .sql file to import')
+  const st = fs.statSync(file)
+  if (!st.size) throw new Error('That file is empty — nothing to import')
+  const created = !(await databaseExists(db))
+  if (created) await createDatabase(db)
+  const exe = client()
+  const args = [...baseArgs(), `--database=${db}`]
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, args, { windowsHide: true })
+    let err = ''
+    child.stderr.on('data', (d) => { err += d.toString() })
+    child.on('error', (e) => reject(new Error(`Could not start the MySQL client: ${e.message}`)))
+    child.on('close', (code) => {
+      if (code === 0) {
+        logger.info('mysql', `imported ${path.basename(file)} into ${db} (${st.size} bytes)`)
+        resolve({ ok: true, database: db, file, bytes: st.size, created })
+      } else {
+        reject(new Error(cleanError(err, code)))
+      }
+    })
+    const input = fs.createReadStream(file)
+    input.on('error', (e) => { try { child.kill() } catch {} ; reject(new Error(`Could not read that file: ${e.message}`)) })
+    input.pipe(child.stdin)
+  })
+}
+
 async function restoreFile (file) {
   const exe = client()
   const args = [...baseArgs(), '--database=mysql']
@@ -190,5 +256,5 @@ function backups () {
 
 module.exports = {
   sql, query, tables, columns, databaseSize, listDatabases, createDatabase, dropDatabase, version, setRootPassword,
-  backupAll, restoreFile, backups, runtime, client,
+  backupAll, exportDatabase, importFile, restoreFile, backups, runtime, client,
 }

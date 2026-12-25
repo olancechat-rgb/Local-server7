@@ -16,6 +16,7 @@ import {
   launchDevTool, doStartAll, doStopAll, doRestartAll, fail,
   showManageServices, showServiceLog,
 } from '../actions.js'
+import { qaLayout, qaRun, qaStatus, openCustomize, QA_GROUPS, QA_BY_ID } from '../quickaccess.js'
 
 /* ------------------------------------------------------------- gauges ----- */
 const CX = 60
@@ -262,6 +263,7 @@ export function mountDashboard (root) {
         </section>
       </div>
 
+
       <div class="dash-row row-bottom">
         <section class="dash-col">
           <div class="panel-head">
@@ -283,6 +285,19 @@ export function mountDashboard (root) {
           </div>
         </section>
       </div>
+
+
+      <section class="qac-section">
+        <div class="panel-head">
+          <span class="h-ico">${icon('bolt')}</span>
+          <span class="h-title">Developer Quick Access Center</span>
+          <div class="h-right">
+            <span class="h-sub qac-count" id="qac-count"></span>
+            <button class="h-link" type="button" id="qac-customize">Customize »</button>
+          </div>
+        </div>
+        <div class="dash-panel qac-panel"><div class="qac-groups" id="qac-groups"></div></div>
+      </section>
     </div>`
 
   const dash = root.firstElementChild
@@ -492,6 +507,36 @@ export function mountDashboard (root) {
     }
   }
 
+  /* --------------------------------------------- quick access center --- */
+  const qaWrap = $('#qac-groups')
+  const qaCount = $('#qac-count')
+
+  function qaCard (sc) {
+    const st = qaStatus(sc)
+    const doLabel = sc.tool ? (st.ok ? 'Open' : 'Install') : 'Open'
+    const stCls = st.ok === false ? ' off' : st.ok === null ? ' wait' : ' on'
+    return `<button type="button" class="qac-card${st.ok === false ? ' is-missing' : ''}" data-qac="${esc(sc.id)}" title="${esc(sc.label)} — ${esc(st.text)}">
+      <span class="qac-top"><span class="qac-ico">${icon(sc.icon)}</span><span class="qac-name">${esc(sc.label)}</span></span>
+      <span class="qac-bot"><span class="qac-status${stCls}"><i></i>${esc(st.text)}</span><span class="qac-do">${esc(doLabel)}</span></span>
+    </button>`
+  }
+
+  function renderQa () {
+    const layout = qaLayout()
+    const shown = layout.filter((x) => x.enabled).map((x) => QA_BY_ID[x.id]).filter(Boolean)
+    const blocks = []
+    for (const [gid, glabel] of QA_GROUPS) {
+      const items = shown.filter((sc) => sc.group === gid)
+      if (!items.length) continue
+      blocks.push(`<div class="qac-group" data-group="${gid}">
+        <div class="qac-glabel"><span>${esc(glabel)}</span><span class="qac-gn">${items.length}</span></div>
+        <div class="qac-grid">${items.map(qaCard).join('')}</div>
+      </div>`)
+    }
+    qaWrap.innerHTML = blocks.join('') || '<div class="act-empty qac-none">Every shortcut is hidden — open <b>Customize</b> to bring some back.</div>'
+    qaCount.textContent = `${shown.length} shortcut${shown.length === 1 ? '' : 's'}`
+  }
+
   /* ------------------------------------------------------------ monitor --- */
   const monitor = $('#monitor')
   const gauges = {
@@ -550,6 +595,9 @@ export function mountDashboard (root) {
 
   /* -------------------------------------------------------- quick actions - */
   dash.addEventListener('click', (e) => {
+    const qc = e.target.closest('.qac-card')
+    if (qc) { qaRun(qc.dataset.qac); return }
+    if (e.target.closest('#qac-customize')) { openCustomize(); return }
     const b = e.target.closest('.qa-btn')
     if (!b) return
     const act = b.dataset.qa
@@ -564,8 +612,8 @@ export function mountDashboard (root) {
     if (evt === 'services' || evt === 'busy') updateStatus()
     if (evt === 'stats') renderStats()
     if (evt === 'activity') renderActivity()
-    if (evt === 'tools') renderTools()
-    if (evt === 'boot') { renderApps(); updateStatus(); renderTools(); renderActivity() }
+    if (evt === 'tools') { renderTools(); renderQa() }
+    if (evt === 'boot') { renderApps(); updateStatus(); renderTools(); renderQa(); renderActivity() }
   }
   offSub = subscribe(onEvt)
 
@@ -573,6 +621,7 @@ export function mountDashboard (root) {
     updateStatus()
     renderApps()
     renderTools()
+    renderQa()
     renderStats()
     renderActivity()
   }
