@@ -8,6 +8,7 @@ const settings = require('./lib/settings')
 const services = require('./lib/services')
 const api = require('./api')
 const logger = require('./lib/logger')
+const telemetry = require('./lib/telemetry')
 
 const SHOT = process.argv.includes('--shot')
 const SHOT_PAGE = (process.argv.find((a) => a.startsWith('--page=')) || '').split('=')[1] || 'dashboard'
@@ -254,6 +255,10 @@ if (!SHOT && !app.requestSingleInstanceLock()) {
       setTimeout(() => { services.startAll().catch((e) => logger.warn('main', 'autostart: ' + e.message)) }, 2500)
     }
     logger.info('main', `Local Server 7 started · root=${paths.root}`)
+
+    // Anonymous "this PC has the app installed" ping — feeds the website's Active Installs counter.
+    // Runs in the background and never blocks or fails the app.
+    if (!SHOT) setTimeout(() => { telemetry.report().catch(() => {}) }, 1500)
   })
 
   app.on('window-all-closed', () => { if (quitting) app.quit() })

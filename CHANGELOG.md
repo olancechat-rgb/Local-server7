@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Install telemetry for the website's "Active Installs" counter** — on every start the app reports
+  that this PC has Local Server 7 installed (Free and Premium alike, no account needed). Setup
+  reports when it finishes and the uninstaller reports when the app is removed, so the public
+  website counter always shows how many PCs currently have the app installed. The PC is identified
+  by a one-way SHA-256 hash of the Windows machine id (MachineGuid): reinstalling the same PC never
+  counts twice, and no personal data is sent. Controlled by `telemetry.enabled` / `telemetry.apiBase`
+  in `usr/config.json` (default `https://localserver7.com`).
+
 ## 0.10.0 - 2026-12-25
 
 ### Added

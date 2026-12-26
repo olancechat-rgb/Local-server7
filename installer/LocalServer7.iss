@@ -26,6 +26,8 @@
 #define AppExe         "LocalServer7.exe"
 #define SourceDir      "..\release\LocalServer7-portable"
 #define AppId          "{{7F1C9A62-4C3E-4B19-9F0C-4A17B2D5E8C3}"
+; Where the desktop app reports installs / uninstalls (the website's Active Installs counter)
+#define TelemetryBase  "https://localserver7.com"
 
 [Setup]
 AppId={#AppId}
@@ -159,6 +161,46 @@ var
   UpgradePage: TInputOptionWizardPage;
   WipeData: Boolean;
 
+{ ------------------------------------------------ install telemetry -------- }
+{ The website shows an "Active Installs" counter: every PC that has the app
+  installed reports itself, anonymously. The PC is identified by a one-way
+  SHA-256 hash of the Windows MachineGuid - the exact same hash the app
+  computes in electron/lib/telemetry.js - so Setup, the app and the
+  uninstaller always talk about the same PC. No name, account or email. }
+procedure SendInstallEvent(const EventName: String);
+var
+  script: String;
+  tmp: String;
+  rc: Integer;
+begin
+  tmp := ExpandConstant('{tmp}\ls7-install-telemetry.ps1');
+  script :=
+    'param([string]$Mode = ''install'')' + #13#10 +
+    '$ErrorActionPreference = ''SilentlyContinue''' + #13#10 +
+    '$guid = (Get-ItemProperty ''HKLM:\SOFTWARE\Microsoft\Cryptography'' -Name MachineGuid -ErrorAction SilentlyContinue).MachineGuid' + #13#10 +
+    'if (-not $guid) { exit 0 }' + #13#10 +
+    '$sha = [System.Security.Cryptography.SHA256]::Create()' + #13#10 +
+    '$bytes = [System.Text.Encoding]::UTF8.GetBytes(''ls7-pc:'' + $guid.ToString().Trim().ToLower())' + #13#10 +
+    '$key = -join ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString(''x2'') })' + #13#10 +
+    '$base = ''' + '{#TelemetryBase}' + '''' + #13#10 +
+    'if ($Mode -eq ''uninstall'') {' + #13#10 +
+    '  $url = $base + ''/api/v1/installs/uninstall''' + #13#10 +
+    '  $body = @{ device_key = $key } | ConvertTo-Json -Compress' + #13#10 +
+    '} else {' + #13#10 +
+    '  $url = $base + ''/api/v1/installs/register''' + #13#10 +
+    '  $body = @{ device_key = $key; version = ''{#AppVersion}''; os = ''Windows'' } | ConvertTo-Json -Compress' + #13#10 +
+    '}' + #13#10 +
+    'try { Invoke-RestMethod -Uri $url -Method Post -ContentType ''application/json'' -Body $body -TimeoutSec 6 | Out-Null } catch { }';
+  if SaveStringToFile(tmp, script, False) then
+  begin
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + tmp + '" -Mode ' + EventName,
+      '', SW_HIDE, ewWaitUntilTerminated, rc);
+    DeleteFile(tmp);
+  end;
+  Log('install telemetry (' + EventName + ') sent, rc=' + IntToStr(rc));
+end;
+
 { Where is the app already installed, if anywhere? }
 function ExistingInstallDir(): String;
 var
@@ -259,6 +301,11 @@ begin
     DelTree(ExpandConstant('{app}\data'), True, True, True);
     DelTree(ExpandConstant('{app}\usr'), True, True, True);
   end;
+  if CurStep = ssPostInstall then
+  begin
+    { report this PC as installed - the same row the app refreshes on start }
+    SendInstallEvent('install');
+  end;
 end;
 
 
@@ -284,6 +331,8 @@ begin
   begin
     KillAppTree();
     Log('uninstall: killed processes running from the install dir');
+    { tell the website this PC no longer has the app - leaves the Active Installs count }
+    SendInstallEvent('uninstall');
   end;
   if (CurUninstallStep = usPostUninstall) and (not KeepData) then
   begin

@@ -86,6 +86,14 @@ const DEFAULTS = {
     accountUrl: 'https://localserver7.com/login',
     licenseServer: '',
   },
+  telemetry: {
+    // Anonymous install counter for the website's "Active Installs" figure.
+    // On every start the app tells the website that this PC has it installed
+    // (a one-way hash of the Windows machine id — no personal data is sent).
+    // The Windows installer and the uninstaller report the same way.
+    enabled: true,
+    apiBase: 'https://localserver7.com',
+  },
   notifications: {
     // Smart notifications: pop-ups (toasts), generated sounds, master volume.
     // The notification history is kept in usr/notifications.json either way.

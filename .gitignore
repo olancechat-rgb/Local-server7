@@ -26,3 +26,5 @@ usr/php/*/php.ini
 etc/ssl/*
 !etc/ssl/.gitkeep
 usr/composer/
+usr/telemetry.json
+usr/telemetry.txt
