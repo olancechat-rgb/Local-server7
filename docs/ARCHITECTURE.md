@@ -338,8 +338,9 @@ PowerShell helper to `usr/tmp/apply-update-<ts>.ps1` and starts it through
 which is why earlier builds closed and never came back. The helper waits for the app process to
 exit, runs the Inno setup `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=<root>
 /ALLUSERS|/CURRENTUSER` (UAC elevation through `-Verb RunAs` for all-users installs), logs every
-step to `usr/logs/update-<ts>.log`, waits for `LocalServer7.exe` on disk to report the target
-version, writes `usr/tmp/update-result.json`, restarts the app — success or failure — and removes
+step to `usr/logs/update-<ts>.log`, waits for the Inno setup log to close (`Log closed.`) and for
+`LocalServer7.exe` on disk to report the target version (the first setup process is only a loader
+that exits at once), writes `usr/tmp/update-result.json`, restarts the app — success or failure — and removes
 its script (and the cached setup on success). At the next start `updates.result` is consumed once:
 the window announces “Local Server 7 was updated successfully” or explains why the update did not
 finish (for example the UAC prompt was cancelled). UI: header **Update** menu → Software Update

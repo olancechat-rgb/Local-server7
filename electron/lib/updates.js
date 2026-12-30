@@ -417,7 +417,9 @@ $launched = $false
 $proc = $null
 try {
   if (-not (Test-Path -LiteralPath $setup)) { throw 'the downloaded setup file is missing' }
-  $argLine = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=' + $root + '" ' + $flag + ' /LOG="' + $logFile + '.setup.log"'
+  $setupLog = $logFile + '.setup.log'
+  try { if (Test-Path -LiteralPath $setupLog) { Remove-Item -LiteralPath $setupLog -Force -ErrorAction SilentlyContinue } } catch { }
+  $argLine = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=' + $root + '" ' + $flag + ' /LOG="' + $setupLog + '"'
   Write-Log ('launching: ' + $setup + ' ' + $argLine)
   if ($flag -eq '/ALLUSERS') {
     try {
@@ -437,25 +439,34 @@ try {
     }
   }
   if ($launched) {
-    if ($proc) {
-      Write-Log ('setup started pid=' + $proc.Id + ' - waiting for it to finish')
-      $finished = $false
-      try { $finished = $proc.WaitForExit(900000) } catch { Write-Log ('wait failed: ' + $_.Exception.Message) }
-      Write-Log ('setup process exited=' + $finished)
-    } else {
-      Write-Log 'setup started (no process handle) - waiting for the new version'
-    }
-    $seconds = 300
-    if (-not $proc) { $seconds = 720 }
-    $deadline = (Get-Date).AddSeconds($seconds)
+    if ($proc) { Write-Log ('setup started pid=' + $proc.Id) } else { Write-Log 'setup started (no process handle)' }
+    # The first setup process is only a loader: it extracts, starts the real
+    # setup and exits at once. The Inno log ends with "Log closed." only when
+    # the whole install is finished (files, registry, shortcuts, telemetry), so
+    # wait for that AND for the exe on disk to report the new version before
+    # starting the app again.
+    $deadline = (Get-Date).AddMinutes(10)
+    $logDone = $false
+    $closedAt = $null
     $ver = ''
     while ((Get-Date) -lt $deadline) {
+      Start-Sleep -Milliseconds 800
       $ver = ''
       try { $ver = [string](Get-Item -LiteralPath $exe -ErrorAction Stop).VersionInfo.ProductVersion } catch { }
-      if ($target -and $ver -eq $target) { break }
-      Start-Sleep -Milliseconds 700
+      $logDone = $false
+      try {
+        if (Test-Path -LiteralPath $setupLog) {
+          $tail = Get-Content -LiteralPath $setupLog -Tail 3 -ErrorAction Stop
+          if (($tail -join ' ') -match 'Log closed\\.') { $logDone = $true }
+        }
+      } catch { }
+      if ($logDone) {
+        if ($target -and $ver -eq $target) { break }
+        if ($null -eq $closedAt) { $closedAt = Get-Date }
+        if (((Get-Date) - $closedAt).TotalSeconds -gt 20) { break }
+      }
     }
-    Write-Log ("version on disk: '" + $ver + "' (wanted '" + $target + "')")
+    Write-Log ("setup finished=" + $logDone + ", version on disk='" + $ver + "' (wanted '" + $target + "')")
     if ($target -and $ver -eq $target) { $isOk = $true }
     elseif (-not $why) { $why = 'install did not finish (version ' + $ver + ')' }
   } elseif (-not $why) {
@@ -468,7 +479,11 @@ try {
 
 if ($isOk) {
   Write-Log 'update installed successfully'
-  try { Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue } catch { }
+  for ($i = 0; $i -lt 5; $i++) {
+    try { Remove-Item -LiteralPath $setup -Force -ErrorAction Stop } catch { Start-Sleep -Milliseconds 800 }
+    if (-not (Test-Path -LiteralPath $setup)) { break }
+  }
+  if (Test-Path -LiteralPath $setup) { Write-Log 'could not remove the cached setup file' }
 } else {
   Write-Log ('update failed: ' + $why)
 }
