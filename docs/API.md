@@ -194,6 +194,28 @@ Strictly the Live side: nothing here reads or writes local databases; local file
 | `notify.remove` | `{ id }` | `{ ok }` — removes one item from history |
 | `notify.clear` | — | `{ ok }` — empties the history |
 
+## Premium licence
+
+Local Server 7 talks to the official website (`https://localserver7.com/api/v1`) through
+`electron/lib/license.js`. The PC is identified by a stable `device_uid` derived from the Windows
+MachineGuid (`ls7-<sha256(…) first 32 hex>`). The device bearer token is stored encrypted in
+`usr/premium.json` (`creds.js`: DPAPI via Electron safeStorage, AES-256-GCM fallback); the licence
+key itself is never stored. `LS7_API_BASE` (tests) overrides the server address; the setting
+`premium.apiBase` (default `https://localserver7.com`) is the fallback.
+
+| Method | Arguments | Returns |
+| --- | --- | --- |
+| `premium.state` | — | `plan` (`free`/`premium`), `planName`, `billing`, `license` (`activated, present, keyMasked, licenseUid, status, ownerName, ownerEmail, expiresLabel, daysRemaining, grace, reason …`), `account` (`connected, name, email, since`), `entitlement`, `mode` (`key` / `account`), `devices` (`limit, used, thisDevice, deviceUid`), `cloud` flags, `website` urls, `plans`, `policy`, `server` (`apiBase, connected, lastCheckedAt, lastStatus, lastError, pending`) |
+| `premium.activateKey` | `{ key }` | `{ ok: true, status: 'activated' \| 'already_active', message, state }`; failures `{ ok: false, code, message, meta, state }` — `invalid_key`, `license_expired`, `license_revoked`, `license_suspended`, `device_limit_reached` (with `meta.device_limit`, `meta.devices_used`, `meta.devices_url`), `key_required`, `invalid_key_format`, `network` |
+| `premium.connectStart` | — | `{ ok, pending: { userCode, verificationUri, verificationUriComplete, interval, expiresAt, startedAt } }` — starts the browser approval flow (OAuth 2.0 device authorization + PKCE S256); open `verificationUriComplete` in the browser |
+| `premium.connectPoll` | — | poll every `interval` seconds (default 3): `{ status: 'pending', interval }`, `{ status: 'ok', message, warning, premium, state }` — `warning.code` is `no_license` when the account has no Premium licence (Free stays on) or `device_limit_reached`; `{ status: 'denied' \| 'expired' \| 'error', code?, message }`; `{ status: 'none' }` when nothing is pending |
+| `premium.connectCancel` | — | `{ ok }` — drops the pending request |
+| `premium.refresh` | — | `{ ok: true, state }`, or `{ ok: false, cleared: true }` when the token was rejected (401 → connection cleared), `{ ok: false, offline: true, message }` on network failure (the signed entitlement stays valid until `valid_until`), `{ ok: false, code, message }` otherwise |
+| `premium.disconnect` | `{ release? }` | `{ ok, state }` — revokes the device token (`/auth/device/revoke`) and, by default (`release !== false`), frees the licence slot |
+| `premium.deactivate` | — | `{ ok, state }` — frees this PC's licence slot (`/licenses/deactivate`) and clears the local token |
+
+Website calls made: `POST /licenses/activate` (Method B), `POST /auth/device/start` + `POST /auth/device/token` (Method A), `GET /licenses/status` (owner name, device usage), `POST /licenses/validate` (start-up + every 6 h), `POST /auth/device/revoke`, `POST /licenses/deactivate`. `premium.can(featureId)` unlocks Premium-only ids only when `entitlement.payload.premium === true` and now ≤ `valid_until`.
+
 ## Events pushed to the renderer
 
 | Channel | Payload |

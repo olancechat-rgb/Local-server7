@@ -12,6 +12,7 @@ export const state = {
   activity: [],       // parsed app log entries, newest first
   tools: null,        // external dev tool detection
   update: null,       // last updates.check result
+  premium: null,      // last premium.state snapshot (licence / account)
   catalogOk: true,
   page: 'dashboard',
   busy: new Set(),    // service ids being started / stopped
@@ -114,6 +115,15 @@ export async function refreshTools () {
 
 export async function refreshToolsAndServices () {
   await Promise.all([refreshServices(), refreshTools().catch(() => {})])
+}
+
+// Premium / licence snapshot — drives the title-bar badge and the Premium page.
+export async function refreshPremium () {
+  try {
+    const res = await call('premium.state')
+    if (res) { state.premium = res; emit('premium') }
+    return res || null
+  } catch { return null }
 }
 
 let started = false

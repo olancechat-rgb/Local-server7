@@ -31,6 +31,14 @@ function openPremium (key) {
 }
 
 function menuDefs () {
+  const premiumMenuLabel = () => {
+    const pr = state.premium
+    if (pr && pr.premium) {
+      const owner = (pr.license && pr.license.ownerName) || (pr.account && pr.account.name) || ''
+      return `Premium licence activated${owner ? ' — ' + owner : ''}`
+    }
+    return 'Free plan — no licence activated'
+  }
   return [
     {
       id: 'file', label: 'File',
@@ -92,6 +100,7 @@ function menuDefs () {
       id: 'premium', label: 'Premium',
       items: [
         { label: 'Premium Membership', icon: 'star', act: () => navigate('premium') },
+        { label: premiumMenuLabel, icon: 'info', disabled: true },
         { sep: true },
         { label: 'Upgrade to Premium…', icon: 'star', act: () => openPremium('pricingUrl') },
         { label: 'Connect Your Account…', icon: 'globe', act: () => openPremium('accountUrl') },
@@ -203,7 +212,7 @@ export function mountShell () {
 
   renderTitlebar()
   mountNotificationBell()
-  subscribe((evt) => { if (evt === 'boot' || evt === 'update' || evt === 'services') renderTitlebar() })
+  subscribe((evt) => { if (evt === 'boot' || evt === 'update' || evt === 'services' || evt === 'premium') renderTitlebar() })
 }
 
 function renderTitlebar () {
@@ -225,6 +234,28 @@ function renderTitlebar () {
     extras.appendChild(pill)
   } else if (!show && existing) {
     existing.remove()
+  }
+
+  // Premium licence badge — "PREMIUM · <licence owner>" in the title bar as
+  // soon as a licence is active on this PC (key activation or account connect).
+  const prem = state.premium
+  const active = !!(prem && prem.premium)
+  const owner = (prem && ((prem.license && prem.license.ownerName) || (prem.account && prem.account.name))) || ''
+  const premEl = extras.querySelector('.tb-pill.premium')
+  if (active) {
+    const label = `Premium licence activated${owner ? ' — ' + owner : ''}`
+    if (!premEl) {
+      const pill = document.createElement('button')
+      pill.type = 'button'
+      pill.className = 'tb-pill premium'
+      pill.addEventListener('click', () => navigate('premium'))
+      extras.appendChild(pill)
+    }
+    const el = extras.querySelector('.tb-pill.premium')
+    el.title = `${label}. Click to open Premium Membership.`
+    el.innerHTML = `${icon('star')}<span class="tb-prem-tag">PREMIUM</span><span class="tb-prem-owner">${esc(owner || 'Licence activated')}</span>`
+  } else if (premEl) {
+    premEl.remove()
   }
 }
 

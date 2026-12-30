@@ -80,11 +80,13 @@ const DEFAULTS = {
     lastInstall: null,
   },
   premium: {
-    // The official website and cloud licence server are configured centrally
-    // once they exist; these defaults keep the Premium page honest offline.
+    // The official website / cloud licence server (lib/license.js). apiBase is
+    // the /api/v1 origin used for licence activation and account connection;
+    // pricingUrl and accountUrl are the public pages opened in the browser.
     pricingUrl: 'https://localserver7.com/pricing',
     accountUrl: 'https://localserver7.com/login',
     licenseServer: '',
+    apiBase: 'https://localserver7.com',
   },
   telemetry: {
     // Anonymous install counter for the website's "Active Installs" figure.

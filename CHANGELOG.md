@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.11.0 - 2026-12-30
+
+### Added
+- **Premium licence activation works** — the Premium Membership page now talks to the official
+  licence server (`https://localserver7.com/api/v1`). The **Method B — Licence key** field and the
+  **Activate** button are enabled: paste a key (spaces / lower case are fine,
+  `ls7 abcd …` → `LS7-ABCD-…`), press **Activate** and the app shows “Your licence has been
+  activated successfully” with the licence owner, activates Premium on this PC and clears the
+  field. Unknown keys, expired / revoked / suspended licences, the device limit and network
+  errors each show the server's message in a red banner; the key is never saved on disk.
+- **Method A — Connect Your Account** — one click starts the website's OAuth 2.0 device
+  authorization flow (PKCE S256): the browser opens the approval page on localserver7.com (if you
+  are already signed in there you only press **Approve — Connect This Device**), the page shows
+  the connection code with Copy / Open again / Cancel, and the app waits for approval and picks
+  it up by itself. **If the account has Premium, this PC is activated automatically; if the
+  account has no licence, nothing is activated and the Free plan stays on** (the page tells you
+  so). No password ever reaches the app.
+- **“PREMIUM · owner name” badge in the title bar** — as soon as a licence is active (key
+  activation, account connect, or a stored entitlement at start-up) the app header shows a gold
+  **PREMIUM** pill with the licence owner's name next to the notification bell; clicking it opens
+  the Premium Membership page. The Premium menu shows the same status line
+  (“Premium licence activated — owner” / “Free plan — no licence activated”).
+- **Live membership card** — Current plan, Billing (“Premium — active until …”), Licence
+  (activated · masked key · owner name + e-mail · expiry / days left / grace), Device limit
+  (used of limit, this PC), Account (connected name + e-mail), Cloud services live. Actions:
+  Connect Your Account, Refresh status, Disconnect account, Deactivate this PC (with confirm).
+- **Automatic re-validation** — the stored entitlement is checked 4.5 s after start-up and every
+  6 hours (`POST /licenses/validate`). The signed entitlement keeps working offline until its
+  `valid_until`; a rejected token clears the connection, a network failure only notes “offline”.
+- `usr/premium.json` stores the connection (encrypted device token via DPAPI / AES-256-GCM,
+  license / entitlement snapshot, owner name) — `premium.apiBase` / `LS7_API_BASE` can point the
+  app at another licence server.
+
+### Under the hood
+- New `electron/lib/license.js` (licence client: `activateKey`, `startConnect`, `pollConnect`,
+  `cancelConnect`, `refresh`, `disconnect`, `deactivate`, `status`), `electron/lib/premium.js`
+  now builds `premium.state` from it, `electron/api.js` adds `premium.activateKey`,
+  `premium.connectStart/Poll/Cancel`, `premium.refresh`, `premium.disconnect`,
+  `premium.deactivate`; `electron/main.js` re-validates at start-up and every 6 h;
+  `ui/js/pages/premium.js` rewritten, `ui/js/shell.js` title-bar badge + Premium menu status,
+  `ui/js/state.js` `refreshPremium()`, `ui/js/app.js` loads it at boot, `ui/css/shell.css` /
+  `ui/css/pages.css` styles.
+- Docs: `docs/API.md` Premium licence section, `docs/ARCHITECTURE.md` Licensing & Premium.
+
 ## 0.10.1 - 2026-12-30
 
 ### Added

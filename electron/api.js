@@ -24,6 +24,7 @@ const phpmyadmin = require('./lib/phpmyadmin')
 const welcome = require('./lib/welcome')
 const updates = require('./lib/updates')
 const premium = require('./lib/premium')
+const license = require('./lib/license')
 const dbengines = require('./lib/dbengines')
 const deployguard = require('./lib/deployguard')
 const projectdb = require('./lib/projectdb')
@@ -464,6 +465,13 @@ const handlers = {
     return { ...res, backup }
   },
   'premium.state': async () => premium.state(),
+  'premium.activateKey': async ({ key }) => license.activateKey(key),
+  'premium.connectStart': async () => license.startConnect(),
+  'premium.connectPoll': async () => license.pollConnect(),
+  'premium.connectCancel': async () => license.cancelConnect(),
+  'premium.refresh': async () => license.refresh(),
+  'premium.disconnect': async ({ release } = {}) => license.disconnect(release !== false),
+  'premium.deactivate': async () => license.deactivate(),
   'welcome.restore': async () => welcome.ensure({ force: true }),
   'services.stop': async ({ id }) => services.stop(id),
   'services.restart': async ({ id }) => services.restart(id),

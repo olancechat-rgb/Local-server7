@@ -258,6 +258,7 @@ hand-edited state. “Reload” re-runs the generator and restarts only the web 
 | `data/backups/deploy/<deployId>/` | `lib/deploy.js` | remote snapshot (`files/` + `manifest.json`) taken before every deployment that replaces or deletes files — used by rollback |
 | `usr/sync-profiles.json` | `lib/sync.js` | sync profiles: project ↔ server + folder, mode (`two-way` / `to-live` / `to-local`), options, `autoSync` (default off) + `autoIntervalMin`, last sync time |
 | `usr/sync-state.json` | `lib/sync.js` | last-synced baseline per `project\|serverId\|remoteDir`: per-file size, local mtime, SHA-256 and remote size + mtime — drives changed / conflict detection |
+| `usr/premium.json` | `lib/license.js` | licence connection: encrypted device token (DPAPI / AES-256-GCM blob), license / activation / entitlement snapshot, account (name, e-mail), last check status. Never the licence key itself |
 | `usr/notifications.json` | `lib/notify.js` | Notification Center history: newest-first list of `{ id, type, title, text, action, at, read, count }`, max 300 items; identical notifications inside 45 s bump `count` instead of adding a row |
 | `data/backups/sync/<jobId>/` | `lib/sync.js` | both-sides snapshot before a sync (`remote/<rel>`, `local/<rel>`, `manifest.json`) — used by undo |
 
@@ -290,13 +291,36 @@ crash mid-write cannot corrupt the settings.
 
 ## Licensing & Premium
 
-- `electron/lib/premium.js` holds the plan catalogue: **Free** ($0 forever — every core local
-  feature) and **Premium** (**$19 / Year**, proposed — never monthly). It ships the Free plan as
-  the default; `can(featureId)` only knows future Premium-only ids, nothing current is locked.
-- The Premium page shows the policy, plan cards, membership status, Free vs Premium comparison and
-  upgrade / account links to `localserver7.com` (configurable in `settings.premium`). Licence-key
-  activation stays disabled with an honest note until the cloud licence server is live.
-- Policy details: `docs/FREE-PREMIUM-POLICY.md`.
+- `electron/lib/license.js` is the cloud licence client for the official website
+  (`https://localserver7.com/api/v1`; `LS7_API_BASE` or the `premium.apiBase` setting overrides it).
+  The PC is identified by a stable `device_uid` = `ls7-` + SHA-256 of the Windows MachineGuid (random
+  fallback stored in the state file). The device bearer token is stored encrypted in
+  `usr/premium.json` through `lib/creds.js` (DPAPI via Electron safeStorage, AES-256-GCM fallback) —
+  the licence key itself is never saved and the token is never logged or returned to the renderer.
+- **Method B — licence key**: `premium.activateKey` → `POST /licenses/activate` normalises the key
+  (`ls7 abcd …` → `LS7-ABCD-…`), binds it to this PC and stores the license, activation and signed
+  entitlement; `GET /licenses/status` then fills in the licence owner (name, e-mail) and device usage.
+- **Method A — Connect Your Account**: `premium.connectStart` runs the OAuth 2.0 device authorization
+  flow with PKCE (S256) — the browser opens `verification_uri_complete` (`/device?user_code=…`) where
+  the signed-in user presses **Approve — Connect This Device** (no password ever reaches the app).
+  `premium.connectPoll` exchanges the device code for a bearer token: an account with an active
+  Premium licence activates this PC automatically; an account without one returns
+  `warning.code = no_license` and the app stays on Free.
+- `electron/lib/premium.js` holds the plan catalogue (**Free** $0 forever — every core local feature;
+  **Premium** **$19 / Year**) and builds `premium.state` from the licence snapshot. `can(featureId)`
+  unlocks Premium-only ids only when the signed entitlement says `premium: true` (valid offline until
+  `entitlement.valid_until`); nothing current is locked.
+- `electron/main.js` re-validates the stored entitlement 4.5 s after start-up and every 6 hours
+  (`premium.refresh` → `POST /licenses/validate`): a network failure keeps the entitlement until its
+  `valid_until`, a 401 clears the connection.
+- The Premium page (`ui/js/pages/premium.js`) shows the policy, plan cards, live membership
+  (plan, billing, licence + owner, device limit, account), Method A / Method B activation — paste the
+  key → **Activate** → “Your licence has been activated successfully” + toast; Connect → waiting box
+  with the code → connected — Free vs Premium comparison and Refresh / Disconnect / Deactivate.
+- The title bar (`ui/js/shell.js`) shows the gold **PREMIUM · owner name** pill as soon as
+  `premium.state` reports Premium (key activation, account connect or a stored entitlement at boot);
+  clicking it opens the Premium page. The Premium menu shows the same status line.
+- Policy details: `docs/FREE-PREMIUM-POLICY.md`. IPC contract: `docs/API.md`.
 
 ## Updates
 

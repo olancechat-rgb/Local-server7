@@ -2,7 +2,7 @@
  * Local Server 7 renderer bootstrap: shell -> sidebar -> hash router -> engine.
  */
 import { call, isNative } from './bridge.js'
-import { state, refreshBootstrap, startLoops, subscribe, emit } from './state.js'
+import { state, refreshBootstrap, startLoops, subscribe, emit, refreshPremium } from './state.js'
 import { mountShell, mountCatalogBanner } from './shell.js'
 import { mountSidebar, setActiveNav, PAGE_IDS } from './sidebar.js'
 import { mountDashboard } from './pages/dashboard.js'
@@ -141,6 +141,7 @@ async function boot () {
     throw err
   }
   mountCatalogBanner()
+  refreshPremium()                 // licence / Premium badge in the title bar
   if (lastPage === 'dashboard') route()
   updateGate()
 }

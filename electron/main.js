@@ -9,6 +9,7 @@ const services = require('./lib/services')
 const api = require('./api')
 const logger = require('./lib/logger')
 const telemetry = require('./lib/telemetry')
+const license = require('./lib/license')
 
 const SHOT = process.argv.includes('--shot')
 const SHOT_PAGE = (process.argv.find((a) => a.startsWith('--page=')) || '').split('=')[1] || 'dashboard'
@@ -259,6 +260,13 @@ if (!SHOT && !app.requestSingleInstanceLock()) {
     // Anonymous "this PC has the app installed" ping — feeds the website's Active Installs counter.
     // Runs in the background and never blocks or fails the app.
     if (!SHOT) setTimeout(() => { telemetry.report().catch(() => {}) }, 1500)
+
+    // Premium licence: validate the stored entitlement at start-up, then every 6 hours while
+    // the app runs (a no-op when no licence / account is connected). Never blocks the window.
+    if (!SHOT) {
+      setTimeout(() => { license.refresh().catch(() => {}) }, 4500)
+      setInterval(() => { license.refresh().catch(() => {}) }, 6 * 60 * 60 * 1000).unref?.()
+    }
   })
 
   app.on('window-all-closed', () => { if (quitting) app.quit() })

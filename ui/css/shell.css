@@ -292,3 +292,10 @@
   white-space: nowrap;
   text-shadow: 0 1px 2px rgba(3, 16, 42, 0.85), 0 0 12px rgba(80, 150, 240, 0.45);
 }
+
+/* Premium licence badge in the title bar — "PREMIUM · <licence owner>" */
+.tb-pill.premium { border-color: #9a7417; color: #4a3200; background: linear-gradient(180deg, #fffbe6 0%, #ffe9a8 45%, #f6cf63 55%, #ffe08a 100%); box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(4, 16, 40, 0.4); cursor: pointer; max-width: 300px; }
+.tb-pill.premium .ico { width: 13px; height: 13px; color: #8a5a00; }
+.tb-pill.premium .tb-prem-tag { font-weight: 800; letter-spacing: 0.4px; color: #6b3f00; }
+.tb-pill.premium .tb-prem-owner { font-weight: 600; color: #3d2a00; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 5px; border-left: 1px solid rgba(107, 63, 0, 0.35); }
+.tb-pill.premium:hover { filter: brightness(1.04); }

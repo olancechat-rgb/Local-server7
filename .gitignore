@@ -28,3 +28,4 @@ etc/ssl/*
 usr/composer/
 usr/telemetry.json
 usr/telemetry.txt
+usr/premium.json

@@ -9,13 +9,19 @@
  *
  * Premium is $19 / YEAR (never monthly) — the price from the revised product
  * brief. It adds advanced AI, deployment tools, automation, productivity and
- * business features on top of Free. The plan catalogue and the feature lists
- * below are the shipped defaults; once the cloud licence server and Super
- * Admin panel go live, a signed entitlement token will override `plan` here —
- * nothing in this file ever disables a core feature.
+ * business features on top of Free.
+ *
+ * The entitlement itself comes from the official website (localserver7.com):
+ *   • Method B — the user pastes a licence key (lib/license.js → licenses/activate)
+ *   • Method A — "Connect Your Account": browser approval → device bearer token
+ *     → the account's Premium licence is activated on this PC automatically
+ * Both flows store a signed entitlement token (entitlement.payload.premium),
+ * which is what unlocks Premium here. Nothing in this file ever disables a
+ * core feature.
  */
 const os = require('os')
 const settings = require('./settings')
+const license = require('./license')
 
 const FREE_FEATURES = [
   'Local Apache / Nginx web server',
@@ -49,9 +55,8 @@ const PREMIUM_FEATURES = [
   'Premium support',
 ]
 
-/** Features reserved for Premium once the cloud entitlement system is live.
- *  They are announced on the Premium page; none of them exists as a locked
- *  button in this build. */
+/** Features reserved for Premium (entitlement.payload.premium unlocks them).
+ *  None of them exists as a locked button in this build. */
 const PREMIUM_ONLY = [
   'ai-troubleshoot', 'ai-repair', 'ai-automation', 'advanced-projects', 'advanced-backup',
   'advanced-runtimes', 'premium-utilities', 'cloud-features', 'deployment-profiles',
@@ -85,42 +90,78 @@ function plans () {
       summary: 'Advanced AI, deployment tools, automation and productivity features for professional developers.',
       features: PREMIUM_FEATURES,
       cta: 'Upgrade to Premium',
-      available: false,
-      note: 'Subscriptions open when the official website and cloud licence server launch.',
+      available: true,
+      note: 'Buy on the official website, then activate with your licence key or by connecting your account.',
     },
   ]
 }
 
+function months () { return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] }
+
+function niceDate (iso) {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return null
+  return `${String(d.getDate()).padStart(2, '0')} ${months()[d.getMonth()]} ${d.getFullYear()}`
+}
+
 /**
- * Current entitlement. There is no cloud licence server yet, so every install
- * is on the Free plan — with every core feature unlocked.
+ * Current entitlement — the website's signed entitlement decides between Free
+ * and Premium; every core local feature stays unlocked either way.
  */
 function state () {
+  const lic = license.status()
   const pricingUrl = settings.get('premium.pricingUrl', 'https://localserver7.com/pricing')
   const accountUrl = settings.get('premium.accountUrl', 'https://localserver7.com/login')
+  const active = lic.premium === true
+  const expires = lic.license.expiresAt || null
+  const expiresLabel = niceDate(expires)
+
+  let billing = 'Free forever'
+  if (active) {
+    billing = expiresLabel ? `Premium — active until ${expiresLabel}` : 'Premium — active'
+    if (lic.license.grace) billing += ' (grace period)'
+  }
+
   return {
-    plan: 'free',
-    planName: 'Free',
-    premium: false,
-    billing: 'Free forever',
-    since: null,
-    expiresAt: null,
+    plan: active ? 'premium' : 'free',
+    planName: active ? 'Premium' : 'Free',
+    premium: active,
+    billing,
+    since: lic.connectedAt || null,
+    expiresAt: active ? expires : null,
+    grace: active && !!lic.license.grace,
     license: {
-      activated: false,
-      tail: null,
+      activated: active,
+      present: !!lic.license.present,
+      tail: lic.license.keyMasked ? String(lic.license.keyMasked).slice(-4) : null,
+      keyMasked: lic.license.keyMasked || null,
+      licenseUid: lic.license.licenseUid || null,
+      status: lic.license.status || null,
+      ownerName: lic.ownerName || null,
+      ownerEmail: lic.ownerEmail || null,
+      expiresAt: expires,
+      expiresLabel,
+      daysRemaining: lic.license.daysRemaining,
+      grace: !!lic.license.grace,
+      reason: lic.license.reason || null,
       verification: 'cloud',
-      serverConfigured: !!settings.get('premium.licenseServer', ''),
+      serverConfigured: true,
       offlineGraceDays: 7,
     },
+    account: lic.account,
+    entitlement: lic.entitlement,
+    mode: lic.mode,
     devices: {
-      limit: 2,
-      used: 1,
-      thisDevice: os.hostname(),
+      limit: lic.devices.limit || 2,
+      used: lic.devices.used || (active ? 1 : 0),
+      thisDevice: lic.devices.thisDevice || os.hostname(),
+      deviceUid: lic.devices.deviceUid,
     },
     cloud: {
-      licenseServer: false,
-      accountPortal: false,
-      payments: false,
+      licenseServer: true,
+      accountPortal: true,
+      payments: true,
     },
     website: { pricingUrl, accountUrl },
     plans: plans(),
@@ -130,14 +171,22 @@ function state () {
       headline: 'Free stays fully usable — forever',
       text: 'Localhost, PHP, MySQL, sites, databases, terminal, Git and every other core development tool stay free and unrestricted. Premium adds advanced AI, deployment tools, automation, productivity and business features on top — it never takes core features away.',
     },
+    server: {
+      apiBase: lic.apiBase,
+      connected: lic.connected,
+      lastCheckedAt: lic.lastCheckedAt,
+      lastStatus: lic.lastStatus,
+      lastError: lic.lastError,
+      pending: lic.pending,
+    },
     checkedAt: Date.now(),
   }
 }
 
-/** Entitlement check for future Premium-only modules (none are locked today). */
+/** Entitlement check for Premium-only modules: true when the signed entitlement is Premium. */
 function can (featureId) {
   if (!PREMIUM_ONLY.includes(featureId)) return true
-  return false
+  return license.status().premium === true
 }
 
 module.exports = { state, plans, can, FREE_FEATURES, PREMIUM_FEATURES, PREMIUM_ONLY, PREMIUM_PRICE, PREMIUM_PERIOD }
