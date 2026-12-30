@@ -306,7 +306,7 @@ function openInstallDialog () {
       <div class="lead-ico">${icon('update')}</div>
       <div style="flex:1;min-width:0">
         <p style="font-weight:700">Install Local Server 7 v${esc(result.latest)}</p>
-        <p>You are on v${esc(result.current || curVersion())}. The update downloads from the official release feed, is verified and installed into the same folder; the app closes and comes back by itself.</p>
+        <p>You are on v${esc(result.current || curVersion())}. The update downloads from the official release feed, is verified and installed into the same folder; if Windows asks for administrator permission (User Account Control), click <b>Yes</b> — then the app closes, installs and comes back by itself.</p>
       </div>
     </div>
     <dl class="kv" style="margin-top:10px">

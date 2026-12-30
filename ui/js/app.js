@@ -46,7 +46,7 @@ const PAGE_MOUNTS = {
 }
 import { icon } from './icons.js'
 import { esc } from './dom.js'
-import { showAbout, showUpdatePrompt, checkForUpdates, fail } from './actions.js'
+import { fail, announceUpdate, reportUpdateResult, openUpdatePrompt } from './actions.js'
 import { toast, initNotifications } from './toast.js'
 
 let cleanup = null
@@ -115,21 +115,29 @@ function route () {
   }
 }
 
+// Every installed PC is told about a new release again and again: the check
+// runs at start-up and every 15 minutes while the app is open (the engine
+// caches the feed answer for 10 minutes), and every result pops a toast —
+// plus the update window on the first find and again after a 30-minute snooze.
+const UPDATE_CHECK_MS = 15 * 60 * 1000
+
 async function updateGate () {
   if (!isNative) return
   const s = state.boot?.settings || {}
   if (s.updates && s.updates.check === false) return
+  let busy = false
   const run = async () => {
+    if (busy) return
+    busy = true
     try {
       const info = await call('updates.check', { force: false })
       state.update = info
       emit('update')
-      const skip = (state.boot?.settings?.updates?.skipVersion) || null
-      if (info && info.updateAvailable && (info.mandatory || skip !== info.latest)) showUpdatePrompt(info)
-    } catch { /* offline is fine — the app keeps working */ }
+      if (info && info.updateAvailable) announceUpdate(info)
+    } catch { /* offline is fine — the app keeps working */ } finally { busy = false }
   }
   setTimeout(run, 900)
-  setInterval(run, 6 * 60 * 60 * 1000)
+  setInterval(run, UPDATE_CHECK_MS)
 }
 
 async function boot () {
@@ -143,6 +151,8 @@ async function boot () {
   mountCatalogBanner()
   refreshPremium()                 // licence / Premium badge in the title bar
   if (lastPage === 'dashboard') route()
+  // Did the app just restart after installing an update? Announce it.
+  setTimeout(() => { reportUpdateResult().catch(() => {}) }, 1400)
   updateGate()
 }
 
@@ -152,11 +162,7 @@ function start () {
   window.addEventListener('hashchange', route)
 
   // dashboard-level listeners for global events
-  window.addEventListener('ls7:show-update', () => {
-    const info = state.update
-    if (info && info.updateAvailable) showUpdatePrompt(info)
-    else checkForUpdates(true)
-  })
+  window.addEventListener('ls7:show-update', () => { openUpdatePrompt() })
 
   route()
   startLoops()

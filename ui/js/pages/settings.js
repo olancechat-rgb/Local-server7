@@ -135,7 +135,7 @@ function render () {
         ` })}
         ${card({ ico: 'update', title: 'Updates', flush: true, body: `
           ${selectRow('Release channel', 'Stable is recommended. Beta and Preview include pre-release builds.', 'updates.channel', s.updates?.channel || 'stable', [['stable', 'Stable release'], ['beta', 'Beta release'], ['preview', 'Preview release']])}
-          ${checkRow('Check for updates automatically', 'Looks for a new Local Server 7 release at startup and every 6 hours.', 'updates.check', s.updates?.check !== false)}
+          ${checkRow('Check for updates automatically', 'Looks for a new Local Server 7 release at startup and every 15 minutes — each new release is announced with a notification until it is installed.', 'updates.check', s.updates?.check !== false)}
           <div class="set-row">
             <div class="set-copy"><div class="set-name">Check now</div><div class="set-hint">${state.update && state.update.checkedAt ? 'Last checked: ' + esc(new Date(state.update.checkedAt).toLocaleString()) : 'Ask the release feed for the latest version.'}</div></div>
             <div class="set-ctl"><button type="button" class="btn sm" data-act="openUpdates">${icon('update')}<span>Update Center</span></button><button type="button" class="btn sm" data-act="checkUpdates">${icon('refresh')}<span>Check now</span></button></div>

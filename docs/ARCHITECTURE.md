@@ -326,8 +326,24 @@ crash mid-write cannot corrupt the settings.
 
 `electron/lib/updates.js` reads GitHub releases for `olancechat-rgb/Local-server7`, supports
 Stable / Beta / Preview channels, parses grouped release notes, classifies update type, downloads
-with progress, verifies SHA-256 + Authenticode signature and can hand the setup to the installer
-after backing up `usr/config.json`. UI: header **Update** menu → Software Update Center.
+with progress, verifies SHA-256 + Authenticode signature and hands the setup to the installer
+after backing up `usr/config.json`.
+
+Automatic checks run at start-up and every 15 minutes while the app is open (feed cached 10
+minutes); every check that finds a pending release pops a notification toast, and the update
+window opens on the first find and again after the 30-minute “Later” snooze. Installing writes a
+PowerShell helper to `usr/tmp/apply-update-<ts>.ps1` and starts it through
+`cmd /c start "" /b powershell.exe … -WindowStyle Hidden` — a PowerShell spawned with
+`spawn(..., { detached: true })` exits at once on Windows (exit code 0) without running the script,
+which is why earlier builds closed and never came back. The helper waits for the app process to
+exit, runs the Inno setup `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=<root>
+/ALLUSERS|/CURRENTUSER` (UAC elevation through `-Verb RunAs` for all-users installs), logs every
+step to `usr/logs/update-<ts>.log`, waits for `LocalServer7.exe` on disk to report the target
+version, writes `usr/tmp/update-result.json`, restarts the app — success or failure — and removes
+its script (and the cached setup on success). At the next start `updates.result` is consumed once:
+the window announces “Local Server 7 was updated successfully” or explains why the update did not
+finish (for example the UAC prompt was cancelled). UI: header **Update** menu → Software Update
+Center.
 
 ## Testing
 

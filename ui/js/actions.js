@@ -207,16 +207,26 @@ export function updateInfoBar () {
   return 'Update status unknown'
 }
 
+// "Later" only snoozes — the reminder comes back and the toast keeps appearing
+// until the update is installed (every automatic check re-announces it).
+const UPDATE_SNOOZE_MS = 30 * 60 * 1000
+let updateSnoozeUntil = 0
+let activePrompt = null
+let activePromptVersion = ''
+
 export async function checkForUpdates (manual = true) {
   try {
-    if (manual) toast('Checking GitHub for a newer version…', 'info', 1600)
+    if (manual) toast('Checking for the newest version…', 'info', 1600)
     const info = await call('updates.check', { force: true })
     state.update = info
     emit('update')
-    if (info && info.updateAvailable) return showUpdatePrompt(info)
+    if (info && info.updateAvailable) {
+      if (manual) updateSnoozeUntil = 0
+      return showUpdatePrompt(info)
+    }
     if (manual) {
       if (info && info.ok) messageBox({ title: 'Check for Updates', ico: 'ok', text: `You are on the newest version — <b>Local Server 7 ${esc(info.current)}</b>.` })
-      else messageBox({ title: 'Check for Updates', ico: 'warn', text: `Could not reach GitHub right now.<br><span style="color:#5d6672;font-size:12px">${esc(info?.error || 'The internet connection may be off — the app keeps working and tries again later.')}</span>` })
+      else messageBox({ title: 'Check for Updates', ico: 'warn', text: `Could not reach the release feed right now.<br><span style="color:#5d6672;font-size:12px">${esc(info?.error || 'The internet connection may be off — the app keeps working and tries again later.')}</span>` })
     }
     return info
   } catch (err) {
@@ -225,8 +235,113 @@ export async function checkForUpdates (manual = true) {
   }
 }
 
+/**
+ * Runs after every automatic check: opens the update window when the snooze
+ * is over and otherwise keeps putting a notification toast on screen, so every
+ * installed PC notices a new release again and again until it is installed.
+ */
+export function announceUpdate (info) {
+  if (!info || !info.updateAvailable) return
+  const now = Date.now()
+  const promptOpen = activePrompt && activePromptVersion === info.latest
+  if (!promptOpen && (info.mandatory || now >= updateSnoozeUntil)) {
+    showUpdatePrompt(info)
+    return
+  }
+  toast(`Local Server 7 v${info.latest} is available`, 'update', 9000, {
+    title: info.mandatory ? `Required update: v${info.latest}` : `Update available: v${info.latest}`,
+    text: `You are on v${info.current}. Click “Update now” — it installs automatically and the app reopens by itself.`,
+    action: { label: 'Update now', event: 'ls7:show-update' },
+    key: `update-available:${info.latest}`,
+    sound: 'update',
+  })
+}
+
+/** Re-open the update window for the pending release (title bar pill / toast). */
+export function openUpdatePrompt () {
+  const info = state.update
+  if (info && info.updateAvailable) { updateSnoozeUntil = 0; showUpdatePrompt(info) } else checkForUpdates(true)
+}
+
+/**
+ * At start-up: did the last update finish? The helper leaves
+ * usr/tmp/update-result.json; a successful install makes the window announce
+ * "updated successfully", a failed one explains what happened.
+ */
+export async function reportUpdateResult () {
+  let res = null
+  try { res = await call('updates.result') } catch { return null }
+  if (!res) return null
+  const current = res.current || res.version || ''
+  if (res.ok) {
+    if (res.version && res.current && compareVersions(res.current, res.version) < 0) return res // still an older copy — nothing to celebrate
+    toast(`Local Server 7 updated to v${current} successfully`, 'ok', 9000, {
+      title: 'Update complete',
+      text: `You are now running v${current}. Websites, databases and settings are exactly where they were.`,
+      key: `update-complete:${current}`,
+    })
+    openDialog({
+      title: 'Update complete',
+      icon: 'ok',
+      width: 500,
+      body: `
+        <div class="dlg-lead">
+          <div class="lead-ico">${icon('ok')}</div>
+          <div style="flex:1;min-width:0">
+            <p style="font-weight:700">Local Server 7 was updated successfully</p>
+            <p>The app closed, installed the new version and came back by itself — you are now on <b>v${esc(current)}</b>.</p>
+            <p>Your websites, databases and settings were kept exactly as they were.</p>
+          </div>
+        </div>`,
+      buttons: [
+        { label: "What's new", onClick: (c) => { c.close(); navigate('updates') } },
+        { label: 'Continue', kind: 'primary', id: 'update-ok', onClick: (c) => c.close() },
+      ],
+    })
+    return res
+  }
+  const raw = String(res.reason || '')
+  const blocked = /^elevation/i.test(raw) || /canceled by the user|cancelled by the user/i.test(raw)
+  const message = blocked
+    ? 'Windows asked for administrator permission to install the update and it was not granted, so nothing was changed.'
+    : `The installer did not finish${raw ? ` <span class="mono" style="font-size:12px">(${esc(raw)})</span>` : ''}. Your websites, databases and settings are untouched.`
+  toast('The update was not installed', 'bad', 9000, {
+    title: 'Update did not finish',
+    text: blocked ? 'Administrator permission was not granted.' : 'You can try again from the Update Center.',
+    key: `update-failed:${res.version || ''}`,
+  })
+  openDialog({
+    title: 'Update did not finish',
+    icon: 'warn',
+    width: 500,
+    body: `
+      <div class="dlg-lead">
+        <div class="lead-ico">${icon('warn')}</div>
+        <div style="flex:1;min-width:0">
+          <p style="font-weight:700">The update was not installed</p>
+          <p>${message}</p>
+          <p>Local Server 7 is still working on <b>v${esc(current)}</b>. You can try again any time — click “Try again” or open Software Update Center.</p>
+        </div>
+      </div>`,
+    buttons: [
+      { label: 'Close', onClick: (c) => c.close() },
+      { label: 'Try again', kind: 'primary', id: 'update-retry', onClick: (c) => { c.close(); openUpdatePrompt() } },
+    ],
+  })
+  return res
+}
+
+function compareVersions (a, b) {
+  const pa = String(a || '0').replace(/^v/i, '').split(/[.+-]/).slice(0, 3).map((n) => parseInt(n, 10) || 0)
+  const pb = String(b || '0').replace(/^v/i, '').split(/[.+-]/).slice(0, 3).map((n) => parseInt(n, 10) || 0)
+  for (let i = 0; i < 3; i++) { if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1 }
+  return 0
+}
+
 /** "A new version is ready" — classic dialog with notes, progress and install. */
 export function showUpdatePrompt (info) {
+  if (activePrompt && activePromptVersion === info.latest) return activePrompt
+  if (activePrompt) { try { activePrompt.close() } catch { /* ignore */ } activePrompt = null }
   const mandatory = !!info.mandatory
   const mb = (b) => (b ? `${(b / 1048576).toFixed(1)} MB` : '')
   const notes = String(info.notes || '').split('\n').filter((l) => l.trim() && !/^#/.test(l)).slice(0, 26).join('\n')
@@ -236,6 +351,7 @@ export function showUpdatePrompt (info) {
       <div style="flex:1;min-width:0">
         <p style="font-weight:700">${mandatory ? 'Update required' : 'A new version is ready'}</p>
         <p>Local Server 7 <b>${esc(info.latest)}</b> is available — you are on ${esc(info.current)}.${mandatory ? ' This release must be installed before the app can be used again.' : ''}</p>
+        <p style="color:#5d6672;font-size:12.5px">Click <b>Update now</b>: the app downloads it, installs it automatically, closes and reopens on its own with the new version.</p>
       </div>
     </div>
     ${notes ? `<div class="update-notes" style="margin-top:10px">${esc(notes)}</div>` : ''}
@@ -246,23 +362,29 @@ export function showUpdatePrompt (info) {
     </div>`
 
   let off = null
+  let watchdog = null
   const ctx = openDialog({
     title: mandatory ? 'Update required' : 'Software Update',
     icon: 'update',
     width: 520,
     body,
     dismissable: !mandatory,
-    onClose: () => { if (off) off() },
+    onClose: () => {
+      if (off) off()
+      if (watchdog) clearTimeout(watchdog)
+      if (activePrompt === ctx) { activePrompt = null; activePromptVersion = '' }
+    },
     buttons: [
       ...(mandatory ? [] : [{
         label: 'Later',
-        onClick: async (c) => {
-          try { await call('updates.skip', { version: info.latest }) } catch { /* quiet */ }
+        onClick: (c) => {
+          updateSnoozeUntil = Date.now() + UPDATE_SNOOZE_MS
           c.close()
+          toast(`We will remind you about v${info.latest} again in 30 minutes.`, 'info', 4200, { history: false })
         },
       }]),
       {
-        label: mandatory ? 'Update now' : 'Update',
+        label: 'Update now',
         kind: 'primary',
         id: 'update-go',
         disabled: !info.asset,
@@ -292,8 +414,21 @@ export function showUpdatePrompt (info) {
             phase.textContent = 'Installing — the app closes and comes back by itself…'
             bar.style.width = '100%'
             pct.textContent = '100%'
+            note.textContent = 'Local Server 7 will close, install the update and reopen automatically.'
             await call('updates.install', { file: res.file, version: info.latest })
-            c.close()
+            phase.textContent = 'Installing the update — Local Server 7 is closing and will reopen by itself…'
+            note.textContent = 'Please wait — the window comes back on its own with the new version.'
+            // Safety net: if the app is still here long after the helper was
+            // launched, the helper never started or the installer never ran.
+            watchdog = setTimeout(() => {
+              if (!document.body.contains(c.root)) return
+              if (off) { off(); off = null }
+              c.dismissable = !mandatory
+              prog.classList.add('hidden')
+              c.footer.querySelectorAll('.btn').forEach((b) => { b.disabled = false })
+              c.root.querySelector('.dlg-x').style.display = ''
+              fail(new Error('Local Server 7 did not close for the update. Please close it yourself and open it again — the update continues where it stopped.'))
+            }, 45000)
           } catch (err) {
             if (off) { off(); off = null }
             c.dismissable = !mandatory
@@ -306,6 +441,8 @@ export function showUpdatePrompt (info) {
       },
     ],
   })
+  activePrompt = ctx
+  activePromptVersion = info.latest
   // footer note: file name and size
   const foot = ctx.footer
   const note = document.createElement('span')

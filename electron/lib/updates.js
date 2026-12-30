@@ -28,7 +28,9 @@ const logger = require('./logger')
 const REPO = settings.get('updates.repo', 'olancechat-rgb/Local-server7')
 const API = `https://api.github.com/repos/${REPO}/releases/latest`
 const LIST_API = `https://api.github.com/repos/${REPO}/releases?per_page=15`
-const CACHE_MS = 30 * 60 * 1000
+/** Cached check result. Automatic checks run every 15 minutes in the window,
+ *  so a new release reaches every installed PC within minutes. */
+const CACHE_MS = 10 * 60 * 1000
 const UNINSTALL_KEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{7F1C9A62-4C3E-4B19-9F0C-4A17B2D5E8C3}_is1'
 
 let memory = { at: 0, result: null, channel: null }
@@ -203,6 +205,11 @@ async function check ({ force = false } = {}) {
     if (!release || !release.tag_name) throw new Error('No release information')
     const result = shape(release, ch)
     memory = { at: Date.now(), result, channel: ch }
+    // A "Later" choice from an older build meant "never remind me about this
+    // version" — the new flow reminds again and only snoozes for a while, so
+    // drop a leftover skip once the release it pointed at has changed.
+    const skipVersion = settings.get('updates.skipVersion', null)
+    if (skipVersion && skipVersion !== result.latest) settings.patch({ updates: { skipVersion: null } })
     settings.patch({ updates: { lastCheck: Date.now(), latest: result.latest } })
     logger.info('updates', `current ${result.current} · latest ${result.latest} (${ch})${result.updateAvailable ? ' · update available' : ''}`)
     return result
@@ -350,44 +357,162 @@ function installScope () {
 
 const psQuote = (v) => "'" + String(v).replace(/'/g, "''") + "'"
 
+function resultPath () { return path.join(paths.usr, 'tmp', 'update-result.json') }
+
+function stamp (d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
+
 /**
  * Text of the detached PowerShell helper that installs the update and brings
  * the app back. Exported so it can be exercised without Electron.
+ *
+ * It waits for the app to quit, launches the Inno setup silently (with UAC
+ * elevation for an all-users install), waits for the exe on disk to report the
+ * new version, writes usr/tmp/update-result.json and ALWAYS starts the app
+ * again — success or failure — so the window comes back by itself.
  */
-function helperScript ({ file, exe, root, target, flag }) {
-  return [
-    "$ErrorActionPreference = 'SilentlyContinue'",
-    'Start-Sleep -Seconds 2',
-    `$setup = ${psQuote(file)}`,
-    `$exe = ${psQuote(exe)}`,
-    `$root = ${psQuote(root)}`,
-    `$target = ${psQuote(target)}`,
-    `$flag = ${psQuote(flag)}`,
-    `$arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=' + $root + '" ' + $flag`,
-    'Start-Process -FilePath $setup -ArgumentList $arguments',
-    '$deadline = (Get-Date).AddMinutes(12)',
-    '$ok = $false',
-    'while ((Get-Date) -lt $deadline) {',
-    '  Start-Sleep -Milliseconds 700',
-    '  $v = ""',
-    '  try { $v = (Get-Item -LiteralPath $exe -ErrorAction Stop).VersionInfo.ProductVersion } catch { }',
-    '  if ($target -and $v -eq $target) { $ok = $true; break }',
-    '}',
-    'Start-Sleep -Seconds 1',
-    'if ($ok) { Remove-Item -LiteralPath $setup -Force }',
-    'Start-Process -FilePath $exe',
-    'Remove-Item -LiteralPath $PSCommandPath -Force'
-  ].join('\r\n') + '\r\n'
+function helperScript ({ file, exe, root, target, flag, log = '', result = '', appPid = 0 }) {
+  return `$ErrorActionPreference = 'Continue'
+$setup = ${psQuote(file)}
+$exe = ${psQuote(exe)}
+$root = ${psQuote(root)}
+$target = ${psQuote(target)}
+$flag = ${psQuote(flag)}
+$logFile = ${psQuote(log)}
+$resultFile = ${psQuote(result)}
+$appPid = ${Number(appPid) || 0}
+
+function Write-Log([string]$m) {
+  try { Add-Content -LiteralPath $logFile -Value ('[' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '] ' + $m) -Encoding UTF8 } catch { }
+}
+function Write-Result([bool]$isOk, [string]$why) {
+  try {
+    $dir = Split-Path -Parent $resultFile
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $ms = [int64](([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalMilliseconds)
+    $o = [ordered]@{ ok = $isOk; version = $target; at = $ms; reason = [string]$why; log = $logFile }
+    Set-Content -LiteralPath $resultFile -Value ($o | ConvertTo-Json -Compress) -Encoding UTF8
+  } catch { Write-Log ('result write failed: ' + $_.Exception.Message) }
+}
+
+Write-Log ('helper started pid=' + $PID + ' target=' + $target + ' flag=' + $flag + ' root=' + $root)
+
+if ($appPid -gt 0) {
+  $until = (Get-Date).AddSeconds(25)
+  while ((Get-Date) -lt $until) {
+    $alive = $null
+    try { $alive = Get-Process -Id $appPid -ErrorAction SilentlyContinue } catch { }
+    if (-not $alive) { break }
+    Start-Sleep -Milliseconds 300
+  }
+  Start-Sleep -Milliseconds 500
+}
+Write-Log 'app closed - starting the installer'
+
+$isOk = $false
+$why = ''
+$launched = $false
+$proc = $null
+try {
+  if (-not (Test-Path -LiteralPath $setup)) { throw 'the downloaded setup file is missing' }
+  $argLine = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=' + $root + '" ' + $flag + ' /LOG="' + $logFile + '.setup.log"'
+  Write-Log ('launching: ' + $setup + ' ' + $argLine)
+  if ($flag -eq '/ALLUSERS') {
+    try {
+      $proc = Start-Process -FilePath $setup -ArgumentList $argLine -Verb RunAs -PassThru -ErrorAction Stop
+      $launched = $true
+    } catch {
+      $why = 'elevation: ' + $_.Exception.Message
+      Write-Log ('elevated launch failed: ' + $_.Exception.Message)
+    }
+  } else {
+    try {
+      $proc = Start-Process -FilePath $setup -ArgumentList $argLine -PassThru -ErrorAction Stop
+      $launched = $true
+    } catch {
+      $why = 'launch: ' + $_.Exception.Message
+      Write-Log ('launch failed: ' + $_.Exception.Message)
+    }
+  }
+  if ($launched) {
+    if ($proc) {
+      Write-Log ('setup started pid=' + $proc.Id + ' - waiting for it to finish')
+      $finished = $false
+      try { $finished = $proc.WaitForExit(900000) } catch { Write-Log ('wait failed: ' + $_.Exception.Message) }
+      Write-Log ('setup process exited=' + $finished)
+    } else {
+      Write-Log 'setup started (no process handle) - waiting for the new version'
+    }
+    $seconds = 300
+    if (-not $proc) { $seconds = 720 }
+    $deadline = (Get-Date).AddSeconds($seconds)
+    $ver = ''
+    while ((Get-Date) -lt $deadline) {
+      $ver = ''
+      try { $ver = [string](Get-Item -LiteralPath $exe -ErrorAction Stop).VersionInfo.ProductVersion } catch { }
+      if ($target -and $ver -eq $target) { break }
+      Start-Sleep -Milliseconds 700
+    }
+    Write-Log ("version on disk: '" + $ver + "' (wanted '" + $target + "')")
+    if ($target -and $ver -eq $target) { $isOk = $true }
+    elseif (-not $why) { $why = 'install did not finish (version ' + $ver + ')' }
+  } elseif (-not $why) {
+    $why = 'the installer could not be started'
+  }
+} catch {
+  if (-not $why) { $why = $_.Exception.Message }
+  Write-Log ('ERROR: ' + $_.Exception.Message)
+}
+
+if ($isOk) {
+  Write-Log 'update installed successfully'
+  try { Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue } catch { }
+} else {
+  Write-Log ('update failed: ' + $why)
+}
+Write-Result $isOk $why
+Start-Sleep -Milliseconds 700
+try {
+  if (Test-Path -LiteralPath $exe) {
+    Start-Process -FilePath $exe -WorkingDirectory $root | Out-Null
+    Write-Log ('app restarted: ' + $exe)
+  } else {
+    Write-Log ('exe not found: ' + $exe)
+  }
+} catch { Write-Log ('relaunch failed: ' + $_.Exception.Message) }
+Start-Sleep -Milliseconds 400
+try { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue } catch { }
+`
+}
+
+/**
+ * Start the helper so it outlives this process.
+ *
+ * A PowerShell started with `spawn(..., { detached: true })` exits at once
+ * with code 0 on Windows WITHOUT running its script (libuv sets
+ * DETACHED_PROCESS, which breaks powershell.exe) — the app then quit and
+ * nothing ever installed or reopened it. Letting `cmd /c start` create the
+ * hidden PowerShell instead keeps it alive after Electron exits (verified with
+ * install paths that contain spaces and '&').
+ */
+function launchHelper (helper) {
+  const args = ['/d', '/c', 'start', '', '/b', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', helper]
+  const child = spawn('cmd.exe', args, { detached: true, stdio: 'ignore', windowsHide: true })
+  child.on('error', (err) => logger.warn('updates', 'update helper could not start: ' + err.message))
+  child.unref()
+  return child
 }
 
 /**
  * Install the downloaded setup silently into the same folder, then start the
  * app again. A tiny detached PowerShell helper does the work so the app can
- * quit first. It cannot simply use `start /wait`: Inno's setup loader hands
- * over to a second setup process and exits at once, so waiting on the loader
- * returns while files are still being written (and the restarted app is then
- * killed by the installer's own cleanup). The helper instead polls until the
- * exe on disk reports the target version, then starts it.
+ * quit first. It waits for this process to exit, runs the Inno setup with
+ * /VERYSILENT (elevating through UAC for an all-users install), polls until
+ * the exe on disk reports the target version, records the outcome in
+ * usr/tmp/update-result.json and starts the app again — the window returns by
+ * itself and reports "update successful" (or what went wrong).
  */
 function install ({ file, version } = {}) {
   if (!file || !fs.existsSync(file)) throw new Error('The update file is missing')
@@ -408,17 +533,70 @@ function install ({ file, version } = {}) {
   const target = String(version || (memory.result && memory.result.latest) || '').replace(/^v/i, '')
   const helper = path.join(paths.usr, 'tmp', `apply-update-${Date.now()}.ps1`)
   fs.mkdirSync(path.dirname(helper), { recursive: true })
-  const script = helperScript({ file, exe, root, target, flag })
+  fs.mkdirSync(paths.logs, { recursive: true })
+  const log = path.join(paths.logs, `update-${stamp()}.log`)
+  const result = resultPath()
+  try { fs.rmSync(result, { force: true }) } catch { /* fresh result is written by the helper */ }
+  const script = helperScript({ file, exe, root, target, flag, log, result, appPid: process.pid })
   fs.writeFileSync(helper, '\uFEFF' + script, 'utf8')
 
-  settings.patch({ updates: { lastInstall: { version: target, at: Date.now(), file: path.basename(file) } } })
+  settings.patch({ updates: { lastInstall: { version: target, from: current(), at: Date.now(), file: path.basename(file), dir: root }, skipVersion: null } })
   logger.info('updates', `installing ${path.basename(file)} silently (${scope === 'all' ? 'all users' : 'current user'}, ${root})`)
-  const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', helper], { detached: true, stdio: 'ignore', windowsHide: true })
-  child.unref()
+  try {
+    launchHelper(helper)
+  } catch (err) {
+    logger.warn('updates', 'update helper could not start: ' + err.message)
+    throw new Error('The update helper could not start: ' + err.message)
+  }
   setTimeout(() => {
     try { require('electron').app.quit() } catch { process.exit(0) }
   }, 600)
-  return { ok: true, file, scope, root, target }
+  return { ok: true, file, scope, root, target, log }
 }
 
-module.exports = { check, state, download, install, verify, signatureOf, skip, compare, current, REPO, CHANNELS, parseNotes, updateType, sha256FromNotes, pickAsset, installScope, helperScript }
+/**
+ * Result written by the helper during the last install, consumed once at the
+ * next start so the window can say "Updated to vX successfully" (or why the
+ * update did not finish). Falls back to the pending lastInstall record when
+ * the result file is missing but the running version proves the install.
+ */
+function takeResult () {
+  const file = resultPath()
+  let res = null
+  if (fs.existsSync(file)) {
+    try {
+      res = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
+    } catch (err) {
+      logger.warn('updates', 'update result unreadable: ' + err.message)
+    }
+    try { fs.rmSync(file, { force: true }) } catch { /* ignore */ }
+  }
+  const last = settings.get('updates.lastInstall', null)
+  if (!res && last && last.version && compare(last.version, current()) === 0 && !last.seenAt) {
+    res = { ok: true, version: last.version, at: last.at || Date.now(), reason: '', inferred: true }
+  }
+  if (res && last && res.version && compare(res.version, last.version || '') === 0) {
+    try { settings.patch({ updates: { lastInstall: { ...last, seenAt: Date.now() } } }) } catch { /* ignore */ }
+  }
+  return res ? { ...res, current: current() } : null
+}
+
+/** Remove helper scripts left behind by an earlier failed attempt. */
+function prune () {
+  try {
+    const dir = path.join(paths.usr, 'tmp')
+    if (!fs.existsSync(dir)) return
+    const now = Date.now()
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^apply-update-.*\.ps1$/i.test(name)) continue
+      const f = path.join(dir, name)
+      try { if (now - fs.statSync(f).mtimeMs > 10 * 60 * 1000) fs.rmSync(f, { force: true }) } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+}
+try { prune() } catch { /* ignore */ }
+
+module.exports = {
+  check, state, download, install, verify, signatureOf, skip, compare, current, REPO, CHANNELS,
+  parseNotes, updateType, sha256FromNotes, pickAsset, installScope, helperScript, launchHelper, takeResult, prune,
+}

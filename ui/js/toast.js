@@ -102,7 +102,14 @@ function show (item) {
   paint(c, true)
   node.addEventListener('click', (e) => {
     const act = e.target.closest('.t-action')
-    if (act) { e.stopPropagation(); const a = c.item.action; dismiss(); if (a && a.page) go(a.page); return }
+    if (act) {
+      e.stopPropagation()
+      const a = c.item.action
+      dismiss()
+      if (a && a.event) window.dispatchEvent(new CustomEvent(a.event, { detail: a.detail || null }))
+      else if (a && a.page) go(a.page)
+      return
+    }
     dismiss()
   })
   node.addEventListener('mouseenter', () => { if (current === c) pauseTimer() })
@@ -153,7 +160,7 @@ export function toast (text, kind = 'info', ms = 4200, opts = {}) {
   const title = String((opts.title !== undefined ? opts.title : text) || '').trim().slice(0, 160) || TYPE_LABEL[type]
   const desc = String(opts.text || '').trim().slice(0, 600)
   let action = null
-  if (opts.action && opts.action.label) action = { label: String(opts.action.label).slice(0, 40), page: opts.action.page ? String(opts.action.page) : '' }
+  if (opts.action && opts.action.label) action = { label: String(opts.action.label).slice(0, 40), page: opts.action.page ? String(opts.action.page) : '', event: opts.action.event ? String(opts.action.event) : '' }
   const key = opts.key || `${type}|${title}|${desc}`
   const item = {
     key, kind, type, title, text: desc, action,

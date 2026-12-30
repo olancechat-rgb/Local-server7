@@ -449,6 +449,7 @@ const handlers = {
     return { ok: true, found: true, path: hit.path }
   },
   'updates.state': async () => updates.state(),
+  'updates.result': async () => updates.takeResult(),
   'updates.check': async ({ force } = {}) => updates.check({ force: !!force }),
   'updates.skip': async ({ version }) => updates.skip(version),
   'updates.download': async ({ asset } = {}) => updates.download({

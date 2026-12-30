@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.12.0 - 2026-12-31
+
+### Fixed
+- **One-click update now really installs and reopens the app by itself.** Clicking **Update now**
+  (in the update window or in the notification) downloads the release, verifies its SHA-256,
+  closes Local Server 7, installs the new version silently into the same folder, and the window
+  opens again on its own — showing **“Local Server 7 was updated successfully — you are now on
+  v0.12.0”**. Earlier builds stopped half-way: the detached PowerShell helper exited at once
+  without running (`spawn('powershell.exe', { detached: true })` on Windows never starts the
+  script), so the app closed and never came back. The helper is now launched through
+  `cmd /c start … powershell.exe -WindowStyle Hidden` (verified to survive the app exit), waits
+  for the app process to close, runs the setup silently, and always restarts the app — also when
+  something fails, to tell you why.
+- **All-users installs elevate properly.** On a machine-wide install (`C:\Local Server 7`) the
+  helper starts the setup with `-Verb RunAs`, so the Windows User Account Control prompt appears
+  once — click **Yes** and the install continues silently. A cancelled prompt is detected and
+  reported (“administrator permission was not granted — nothing was changed”) instead of dying
+  silently.
+- **Update result is reported on the next start.** The helper writes
+  `usr/tmp/update-result.json` (`ok`, `version`, `reason`) and keeps a step log in
+  `usr/logs/update-<date>.log`. The next start consumes it once: success shows the “update
+  complete” window and a success notification; failure shows what went wrong with **Try again**.
+  Stale helper scripts from old failed attempts are cleaned up at start-up.
+
+### Added
+- **Repeated, automatic update notifications on every PC.** Automatic checks now run at start-up
+  and every 15 minutes while the app is open (10-minute feed cache), and every check that still
+  finds a new release pops an update toast on screen with an **Update now** button. **Later** only
+  snoozes the update window for 30 minutes — it comes back by itself and the toast keeps
+  reminding until the release is installed (required updates cannot be dismissed).
+- The update window and Update Center explain that the app installs the update automatically,
+  closes and reopens by itself, and that Windows may ask for administrator permission once.
+- Toasts can now trigger an action in the app (`action.event`) — used by **Update now**.
+
 ## 0.11.0 - 2026-12-30
 
 ### Added
