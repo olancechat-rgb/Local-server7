@@ -177,6 +177,7 @@ begin
   script :=
     'param([string]$Mode = ''install'')' + #13#10 +
     '$ErrorActionPreference = ''SilentlyContinue''' + #13#10 +
+    'try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }' + #13#10 +
     '$guid = (Get-ItemProperty ''HKLM:\SOFTWARE\Microsoft\Cryptography'' -Name MachineGuid -ErrorAction SilentlyContinue).MachineGuid' + #13#10 +
     'if (-not $guid) { exit 0 }' + #13#10 +
     '$sha = [System.Security.Cryptography.SHA256]::Create()' + #13#10 +

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.1 - 2026-12-30
 
 ### Added
 - **Install telemetry for the website's "Active Installs" counter** — on every start the app reports
