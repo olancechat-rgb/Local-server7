@@ -37,13 +37,23 @@ no database of its own and no registry footprint — the portable folder is the 
   anything changes. The renderer subscribes to that snapshot, so cards are live without polling.
 - **Ownership, not adoption.** A port that is already taken is never silently used. `services.start`
   checks the listener (`netstat -ano` + `tasklist`), and:
-  - the pid belongs to a child we spawned, or to a pid we recorded in `usr/state.json`
-    **and** its image is the exact runtime we are configured to use → it is **adopted** (the process
-    survives an app restart);
+  - the pid belongs to a child we spawned, or to a pid we recorded in `usr/state.json`, **or** its
+    image is the exact runtime we are configured to use → it is **adopted** (the process survives
+    an app restart);
   - anything else → `PORT_FOREIGN` with the owning executable and a Port Doctor hint. The UI shows
     Start + the error, never a fake “LIVE”.
+  - The image path is read with `QueryFullProcessImageName` (`PROCESS_QUERY_LIMITED_INFORMATION`,
+    `ports.exePaths`), which also works across integrity levels. `(Get-Process).Path` fails there:
+    a server started by an elevated session (setup auto-launch, “Run as administrator”) had an
+    empty path to a normal-rights app, so the app could not recognise its own MySQL and kept
+    saying “port 3306 is already used by mysqld”. The setup now also launches the app with
+    `runasoriginaluser`, and `reconcile()` never forgets a saved pid it could not positively
+    identify as another program.
 - **Stop is guarded the same way.** `services.stop` only kills processes this app started; a foreign
-  `mysqld` on the configured port is left alone.
+  `mysqld` on the configured port is left alone. After the kill it confirms the port really went
+  free — an adopted server started elevated refuses `taskkill` from a normal-rights app, so
+  `endOwned()` asks for elevation once through UAC and checks again; if it still runs the UI gets
+  an error instead of a fake “stopped”.
 - **Crash recovery.** `usr/state.json` remembers service pids; `app.bootstrap` calls
   `services.reconcile()` and re-adopts whatever is still listening.
 - **Runtimes are adopted, never named.** `discovery.js` finds PHP / MySQL-family / Apache / Nginx /

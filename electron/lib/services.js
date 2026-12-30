@@ -21,7 +21,7 @@ const configs = require('./configs')
 const ports = require('./ports')
 const logger = require('./logger')
 const phplib = require('./php')
-const { killTree, run } = require('./process')
+const { killTree, run, elevated } = require('./process')
 
 const LABELS = {
   apache: 'Apache',
@@ -181,19 +181,47 @@ class Services extends EventEmitter {
     }
     // Only ever kill a process this app started (live child, adopted pid or a
     // remembered one). Somebody else's Laragon/XAMPP server is never touched.
-    if (owner && (id !== 'phpfcgi') && this.isOurs(owner.pid)) {
-      await ports.kill(owner.pid)
-      ports.invalidate()
-    }
+    let target = null
+    if (owner && (id !== 'phpfcgi') && this.isOurs(owner.pid)) target = owner.pid
     if (id === 'phpfcgi') {
       // php-cgi workers may outlive the parent handle we spawned
       const ownerNow = await ports.byPort(port, true)
-      if (ownerNow && this.isOurs(ownerNow.pid)) await ports.kill(ownerNow.pid)
+      if (ownerNow && this.isOurs(ownerNow.pid)) target = ownerNow.pid
       else if (ownerNow) logger.warn('services', `php-cgi on ${port} is not ours, left alone`)
+    }
+    if (target && !(await this.endOwned(id, port, target))) {
+      const err = new Error(`${LABELS[id]} could not be stopped — PID ${target} is still running. Approve the administrator prompt and try again.`)
+      logger.error('services', err.message)
+      this.setState(id, { status: 'error', error: err.message })
+      throw err
     }
     this.setState(id, { status: 'stopped', error: null, startedAt: null, managed: false })
     logger.info('services', `${id} stopped`)
     return { ok: true, id }
+  }
+
+  /**
+   * Stop an owned process and confirm its port really went free. taskkill works
+   * at our own rights; an adopted server started by an elevated session (setup
+   * auto-launch, "Run as administrator") refuses it, so ask Windows for
+   * elevation once through UAC and check again.
+   */
+  async endOwned (id, port, pid) {
+    const gone = async (tries) => {
+      for (let i = 0; i < tries; i++) {
+        ports.invalidate()
+        const cur = await ports.byPort(port, true)
+        if (!cur || Number(cur.pid) !== Number(pid)) return true
+        await sleep(250)
+      }
+      return false
+    }
+    await ports.kill(pid)
+    if (await gone(4)) return true
+    logger.warn('services', `${id}: PID ${pid} did not stop with normal rights — asking for administrator rights`)
+    const res = await elevated(`Stop-Process -Id ${Number(pid)} -Force -ErrorAction SilentlyContinue`)
+    if (res && res.code === 0 && await gone(12)) return true
+    return false
   }
 
   async restart (id) {
@@ -290,20 +318,30 @@ class Services extends EventEmitter {
   }
 
   /**
-   * A stale listener is ours when its recorded pid matches, or when the binary
-   * it runs is the runtime we are configured to use (same file). Another
-   * install - Laragon, XAMPP, wamp - never matches, so it is never touched.
+   * Whose listener is this?  A stale listener is ours when its recorded pid
+   * matches, or when the binary it runs is the runtime we are configured to
+   * use (same file). Another install - Laragon, XAMPP, wamp - never matches,
+   * so it is never touched.
+   *
+   *   'ours'    – remembered pid, or the same executable we would start
+   *   'foreign' – image path readable and it is a different program
+   *   'unknown' – image path could not be read (e.g. a server started from an
+   *               elevated session while this app runs with normal rights)
    */
-  async looksLikeOurs (id, owner) {
-    if (!owner) return false
-    if (this.isRemembered(id, owner.pid)) return true
+  async ownerVerdict (id, owner) {
+    if (!owner) return 'none'
+    if (this.isRemembered(id, owner.pid)) return 'ours'
     const expected = this.expectedExe(id)
-    if (!expected) return false
-    const actual = await ports.exePath(owner.pid)
-    if (!actual) return false
-    if (path.resolve(actual).toLowerCase() !== path.resolve(expected).toLowerCase()) return false
+    if (!expected) return 'unknown'
+    const actual = await ports.exePath(owner.pid).catch(() => null)
+    if (!actual) return 'unknown'
+    if (path.resolve(actual).toLowerCase() !== path.resolve(expected).toLowerCase()) return 'foreign'
     this.rememberPid(id, owner.pid, actual)
-    return true
+    return 'ours'
+  }
+
+  async looksLikeOurs (id, owner) {
+    return (await this.ownerVerdict(id, owner)) === 'ours'
   }
 
   /** Take back a service that survived a crash or a forced restart of the app. */
@@ -321,8 +359,14 @@ class Services extends EventEmitter {
     for (const id of ids) {
       if (this.state.get(id)?.status === 'running') continue
       const owner = await ports.byPort(this.port(id), false).catch(() => null)
-      if (await this.looksLikeOurs(id, owner)) this.adoptOwn(id, owner)
-      else this.forgetPid(id)
+      if (!owner) { this.forgetPid(id); continue }
+      const verdict = await this.ownerVerdict(id, owner).catch(() => 'unknown')
+      if (verdict === 'ours') { this.adoptOwn(id, owner); continue }
+      // Keep the saved pid when the listener could not be identified — a later
+      // Start can then still recognise it. Only a positively identified other
+      // program clears the record.
+      if (verdict === 'foreign') this.forgetPid(id)
+      else logger.info('services', `${id}: port held by ${owner.name} (PID ${owner.pid}) — program path not readable, keeping it for adoption`)
     }
     return this.snapshot()
   }

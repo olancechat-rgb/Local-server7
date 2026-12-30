@@ -38,14 +38,15 @@ const COMPARE = [
   ['Sites, local domains & HTTPS', true, true],
   ['Node.js & Python runtimes', true, true],
   ['Quick Apps & basic framework install', true, true],
+  ['Framework Installer & project management', true, true],
   ['Terminal, Git & essential developer tools', true, true],
   ['phpMyAdmin database manager', true, true],
   ['AI Assistant with your own API key', true, true],
+  ['Transfer & Deploy — FTP / FTPS / SFTP, deployment profiles, rollback', true, true],
+  ['Two-way file sync — compare, apply, rollback & backup', true, true],
+  ['Database backup, restore, export & import tools', true, true],
   ['Standard notifications & software updates', true, true],
   ['Advanced AI Coding Assistant & AI development support', false, 'planned'],
-  ['Advanced Framework Installer & project management', false, 'planned'],
-  ['FTP / FTPS / SFTP deployment tools & multiple deployment profiles', false, 'planned'],
-  ['Advanced file synchronization, backup & restore', false, 'planned'],
   ['Advanced database migration & developer utilities', false, 'planned'],
   ['Premium templates, productivity tools & priority support', false, 'planned'],
 ]
@@ -262,7 +263,7 @@ function render () {
     ${pageTop({
       ico: 'star',
       title: 'Premium Membership',
-      sub: 'Local Server 7 is free to start. Core local development stays free for everyone — Premium is $19 / Year and adds advanced AI, deployment tools, automation and productivity features.',
+      sub: 'Local Server 7 is free to start. Core local development stays free for everyone — Premium is $19 / Year and adds more device activations, priority support and the advanced AI & productivity capabilities as they ship.',
       actions: topActions,
     })}
     <div class="stack">
@@ -306,7 +307,7 @@ function render () {
         flush: true,
         body: `<div class="tbl-wrap"><table class="tbl cmp-tbl"><thead><tr><th>Feature</th><th style="width:150px">Free</th><th style="width:190px">Premium</th></tr></thead><tbody>${compareRows}</tbody></table></div>`,
       })}
-      ${note('info', 'Plans, prices and feature lists are managed centrally from the Local Server 7 Super Admin on the official website. <b>Everything already in Local Server 7 is Free</b>, and the Premium list names capabilities that Premium unlocks.')}
+      ${note('info', 'Plans, prices and feature lists are managed centrally from the Local Server 7 Super Admin on the official website. <b>Everything already in Local Server 7 is Free</b> — features that ship stay unlocked for every user. The ★ Premium · planned rows are capabilities still in development that Premium will unlock when they ship.')}
     </div>`
   root.dataset.page = 'premium'
 }

@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.12.1 - 2026-12-31
+
+### Fixed
+- **MySQL no longer fails with “Port 3306 is already used by mysqld” after the app is opened again.**
+  On a fresh install the setup used to launch the app elevated, so its MySQL (and Apache / Mailpit)
+  ran with administrator rights. A later normal-rights start could not read the executable path of
+  that process (`(Get-Process).Path` is refused across integrity levels), so the app did not
+  recognise its own running MySQL and every **Start MySQL** click failed with “Port 3306 is already
+  used by mysqld”. `ports.exePaths` now reads the image path with `QueryFullProcessImageName`
+  (`PROCESS_QUERY_LIMITED_INFORMATION`), which works at any elevation level: the running server is
+  adopted on start-up and MySQL shows as **running** right away.
+- **The saved service pid is no longer forgotten when its owner cannot be identified.**
+  `services.reconcile()` now only clears a record when the listener is positively another program
+  (`ownerVerdict()` → `ours` / `foreign` / `unknown`); an unreadable path keeps the record so the
+  next Start can still adopt it.
+- **Stopping an adopted service is confirmed.** `services.stop()` waits for the port to really go
+  free; when `taskkill` is refused (an adopted server started elevated) it asks Windows for
+  administrator rights once through UAC and checks again — and if the port is still held the UI gets
+  an error instead of a fake “Stopped”.
+- **Setup launches the app as the normal user** (`runasoriginaluser`) after a manual install, so the
+  first servers it starts are not elevated.
+- **phpMyAdmin link `/__db` repairs itself.** A junction pointing at a folder that no longer exists
+  was never replaced (EEXIST warning in the log); `dbuis.ensure()` now recognises the broken link
+  and recreates it.
+
+### Changed
+- **Premium page: the Free vs Premium table matches what the app actually includes.** Framework
+  Installer & project management, FTP / FTPS / SFTP deployment with deployment profiles, two-way
+  file sync, and database backup / restore / export / import already ship in Local Server 7 — the
+  table now lists them as **Included** instead of “Premium · planned”. Only capabilities that are
+  still in development stay marked as planned. Nothing was locked or removed.
+
 ## 0.12.0 - 2026-12-31
 
 ### Fixed

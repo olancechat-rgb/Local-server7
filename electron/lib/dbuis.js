@@ -55,7 +55,7 @@ function currentTarget () {
     const st = fs.lstatSync(link)
     if (!st.isSymbolicLink() && !st.isDirectory()) return null
     if (st.isDirectory() && !st.isSymbolicLink()) return 'plain-dir'
-    return fs.realpathSync(link)
+    try { return fs.realpathSync(link) } catch { return 'broken-link' }
   } catch { return null }
 }
 
@@ -83,6 +83,10 @@ function ensure () {
     logger.info('dbui', `${ui.label} published at /${LINK_NAME}/ (${displayPath(ui.dir)})`)
     return ui
   } catch (err) {
+    // A junction left by an earlier run can survive while pointing at a folder
+    // that no longer exists (realpath fails, unlink needs a retry) — if it now
+    // points at the right UI, that is exactly what we wanted.
+    if (currentTarget() === ui.dir) return ui
     logger.warn('dbui', `cannot publish ${ui.label}: ${err.message}`)
     return null
   }

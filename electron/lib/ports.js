@@ -6,7 +6,10 @@
  * `netstat -ano` is used instead of Get-NetTCPConnection because the cmdlet
  * costs seconds on a busy machine, and this runs on every dashboard refresh.
  */
-const { run, ps } = require('./process')
+const fs = require('fs')
+const path = require('path')
+const { run } = require('./process')
+const { paths } = require('./paths')
 
 let cache = { at: 0, list: [] }
 const TTL = 1500
@@ -105,24 +108,93 @@ async function report (wanted) {
 
 function invalidate () { cache.at = 0 }
 
-/** Image path for several pids at once - one PowerShell call instead of N. */
+/**
+ * Image paths for several pids at once, one PowerShell call.
+ *
+ * `(Get-Process -Id N).Path` goes through Process.MainModule, which Windows
+ * refuses across integrity levels: a mysqld / httpd started by an elevated
+ * session (setup auto-launch, "Run as administrator") comes back with an
+ * EMPTY path to a normal-rights app. The app then could not recognise its own
+ * server and kept reporting "port already used" after every restart.
+ * QueryFullProcessImageName with PROCESS_QUERY_LIMITED_INFORMATION is the
+ * documented way to read the image path across elevation levels.
+ */
+const PROC_IMAGE_SCRIPT = `param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Ids)
+$ErrorActionPreference = 'SilentlyContinue'
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class LS7ProcImage {
+  [DllImport("kernel32.dll", SetLastError = true)]
+  static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder exe, ref int size);
+  [DllImport("kernel32.dll")]
+  static extern bool CloseHandle(IntPtr h);
+  public static string Get(int pid) {
+    IntPtr h = OpenProcess(0x1000, false, pid);
+    if (h == IntPtr.Zero) return "";
+    try {
+      StringBuilder sb = new StringBuilder(1024);
+      int n = 1024;
+      return QueryFullProcessImageName(h, 0, sb, ref n) ? sb.ToString() : "";
+    } finally { CloseHandle(h); }
+  }
+}
+'@
+foreach ($id in $Ids) {
+  $p = ''
+  try { $p = [LS7ProcImage]::Get([int]$id) } catch { }
+  if (-not $p) { try { $p = [string](Get-Process -Id ([int]$id) -ErrorAction SilentlyContinue).Path } catch { } }
+  Write-Output ("{0}|{1}" -f $id, $p)
+}
+`
+
+const imageCache = new Map() // pid -> { path, at } — the lookup costs one PowerShell call
+const IMAGE_TTL = 15000
+
 async function exePaths (pids) {
-  const list = [...new Set((pids || []).filter(Boolean).map(Number))]
+  const list = [...new Set((pids || []).filter(Boolean).map(Number))].filter((n) => Number.isFinite(n) && n > 0)
   const out = new Map()
   if (!list.length) return out
-  const script = list.map((id) => `(Get-Process -Id ${id} -ErrorAction SilentlyContinue).Path`).join("`n")
-  const res = await ps(script, { timeout: 15000 })
-  const lines = String(res.stdout || '').split(/\r?\n/).map((v) => v.trim())
-  list.forEach((id, i) => { if (lines[i]) out.set(id, lines[i]) })
+
+  const now = Date.now()
+  const missing = []
+  for (const id of list) {
+    const hit = imageCache.get(id)
+    if (hit && now - hit.at < IMAGE_TTL) { if (hit.path) out.set(id, hit.path) } else missing.push(id)
+  }
+  if (!missing.length) return out
+
+  let file = ''
+  try {
+    fs.mkdirSync(paths.tmp, { recursive: true })
+    file = path.join(paths.tmp, 'proc-image.ps1')
+    fs.writeFileSync(file, PROC_IMAGE_SCRIPT, 'utf8')
+  } catch { file = '' }
+
+  if (file) {
+    const res = await run('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, ...missing.map(String),
+    ], { timeout: 20000 })
+    for (const line of String(res.stdout || '').split(/\r?\n/)) {
+      const m = line.match(/^\s*(\d+)\|(.*)$/)
+      if (!m) continue
+      const image = m[2].trim()
+      if (image) out.set(Number(m[1]), image)
+    }
+  }
+  for (const id of missing) imageCache.set(id, { path: out.get(id) || '', at: now })
   return out
 }
 
 /** Executable path of a PID (used to explain port conflicts precisely). */
 async function exePath (pid) {
   if (!pid) return null
-  const res = await ps(`(Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).Path`, { timeout: 12000 })
-  const out = String(res.stdout || '').trim()
-  return out || null
+  const map = await exePaths([pid])
+  return map.get(Number(pid)) || null
 }
 
 module.exports = { listeners, byPort, isFree, nextFree, kill, report, invalidate, exePath, exePaths }
