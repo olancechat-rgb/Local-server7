@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.2 - 2026-12-31
+
+### Changed
+- **Premium page: an active Premium licence is now proved in green.** After Premium is activated the
+  **Free vs Premium** table shows the whole Premium column as **✔ Included** — including the advanced
+  rows that used to read “Premium · planned” — and the card header says **Premium active — all
+  features unlocked**. Above the table a green **activation proof** strip shows the masked licence key,
+  the licence owner and e-mail, validity date and days left, device usage and this PC's name, the last
+  verification time with localserver7.com, and the feature titles carried by the signed entitlement
+  (`entitlement.features`). The Premium plan card's feature list also switches from gold ★ to green
+  checks while the licence is active.
+- **Without Premium the rows now read “★ Premium”** instead of “Premium · planned”, and the note under
+  the table explains that ★ Premium rows are unlocked by an active Premium licence.
+
 ## 0.12.1 - 2026-12-31
 
 ### Fixed

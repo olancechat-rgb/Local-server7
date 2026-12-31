@@ -327,6 +327,12 @@ crash mid-write cannot corrupt the settings.
   (plan, billing, licence + owner, device limit, account), Method A / Method B activation — paste the
   key → **Activate** → “Your licence has been activated successfully” + toast; Connect → waiting box
   with the code → connected — Free vs Premium comparison and Refresh / Disconnect / Deactivate.
+- **Premium proof & green list** (0.12.2): the Free vs Premium table is entitlement-driven. With an
+  active Premium licence the card header shows “Premium active — all features unlocked”, a green
+  proof strip above the table lists the masked licence key, owner, expiry, device usage, last
+  verification time and the `entitlement.features` carried by the signed payload, every Premium row
+  reads **Included** (green) and the Premium plan-card feature list switches from ★ to green checks.
+  Without Premium, Premium-only rows show ★ Premium and the proof strip is not rendered.
 - The title bar (`ui/js/shell.js`) shows the gold **PREMIUM · owner name** pill as soon as
   `premium.state` reports Premium (key activation, account connect or a stored entitlement at boot);
   clicking it opens the Premium page. The Premium menu shows the same status line.

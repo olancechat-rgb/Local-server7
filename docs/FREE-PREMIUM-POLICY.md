@@ -54,8 +54,11 @@ Premium, it must be a new capability.
    localhost, PHP, MySQL or the sites.
 3. **Premium = new features.** Locking, hiding or degrading existing Free functionality to "create"
    Premium is not allowed.
-4. **Honest UI.** The Pricing / Premium page may list planned Premium features as *planned*; no
-   Premium feature is advertised as available until it ships.
+4. **Clear Premium state.** Premium-only capabilities are marked **★ Premium** for Free users. When
+   a Premium licence is active on the PC, the Premium page shows the whole Premium list as
+   **Included** (green) together with the activation proof (masked licence key, owner, expiry, device
+   usage, last verification, signed entitlement features) so the member can see at a glance that
+   Premium is active — and the Premium plan-card list switches to green checks.
 5. **Entitlements are cloud-controlled, the Free floor is fixed.** Later the Cloud Super Admin may
    manage the Premium feature list and prices ($19 / Year baseline), but the Free core list above
    is a product promise and is not configurable.

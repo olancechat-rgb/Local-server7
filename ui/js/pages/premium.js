@@ -46,9 +46,9 @@ const COMPARE = [
   ['Two-way file sync — compare, apply, rollback & backup', true, true],
   ['Database backup, restore, export & import tools', true, true],
   ['Standard notifications & software updates', true, true],
-  ['Advanced AI Coding Assistant & AI development support', false, 'planned'],
-  ['Advanced database migration & developer utilities', false, 'planned'],
-  ['Premium templates, productivity tools & priority support', false, 'planned'],
+  ['Advanced AI Coding Assistant & AI development support', false, 'premium'],
+  ['Advanced database migration & developer utilities', false, 'premium'],
+  ['Premium templates, productivity tools & priority support', false, 'premium'],
 ]
 
 /* ------------------------------------------------------------------ helpers */
@@ -127,7 +127,7 @@ function planCards () {
       </div>
       <div class="plan-price"><span class="amount">$${esc(String(plan.price))}</span><span class="per">/ ${esc(plan.period === 'month' ? 'month' : plan.period)}</span></div>
       <div class="plan-sum">${esc(plan.summary || '')}</div>
-      <ul class="plan-list">${(plan.features || []).map((f) => `<li>${icon(isFree ? 'check' : 'star')}<span>${esc(f)}</span></li>`).join('')}</ul>
+      <ul class="plan-list">${(plan.features || []).map((f) => `<li>${icon(isFree || active ? 'check' : 'star')}<span>${esc(f)}</span></li>`).join('')}</ul>
       <div class="plan-foot">${foot}</div>
     </div>`
   }
@@ -246,14 +246,66 @@ function methodB () {
 
 /* ------------------------------------------------------------------ render */
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function fmtChecked (ms) {
+  const n = Number(ms)
+  if (!n) return ''
+  const d = new Date(n)
+  if (isNaN(d.getTime())) return ''
+  const pad = (x) => String(x).padStart(2, '0')
+  return `${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/**
+ * Activation proof — shown at the top of the Free vs Premium table for a
+ * Premium member: which licence is active on this PC, who owns it, until
+ * when, and the features the signed entitlement carries. This is the visible
+ * confirmation that the whole Premium list below is unlocked and active.
+ */
+function proofBlock () {
+  if (!(p && p.premium)) return ''
+  const lic = p.license || {}
+  const dev = p.devices || {}
+  const acc = p.account || {}
+  const owner = lic.ownerName || acc.name || ''
+  const origin = siteOrigin().replace(/^https?:\/\//, '')
+  const checked = fmtChecked(p.server && p.server.lastCheckedAt)
+  const bits = []
+  if (lic.keyMasked) bits.push(`<span>Licence <b class="mono">${esc(lic.keyMasked)}</b></span>`)
+  if (owner) bits.push(`<span>Owner <b>${esc(owner)}</b>${lic.ownerEmail ? ` · <span class="mono">${esc(lic.ownerEmail)}</span>` : ''}</span>`)
+  if (lic.expiresLabel) bits.push(`<span>Valid until <b>${esc(lic.expiresLabel)}</b>${lic.daysRemaining != null ? ` (${esc(String(lic.daysRemaining))} days left)` : ''}</span>`)
+  if (dev.limit != null) bits.push(`<span>Devices <b>${esc(String(dev.used == null ? 0 : dev.used))} of ${esc(String(dev.limit))}</b>${dev.thisDevice ? ` · this PC ${esc(dev.thisDevice)}` : ''}</span>`)
+  if (checked) bits.push(`<span>Verified with <b>${esc(origin)}</b> · ${esc(checked)}</span>`)
+  const feats = (p.entitlement && Array.isArray(p.entitlement.features)) ? p.entitlement.features : []
+  const featsHtml = feats.length
+    ? `<div class="prem-proof-feats"><span class="prem-proof-lbl">Signed entitlement — unlocked features</span>${feats.map((f) => `<span class="tag green prem-proof-tag">${icon('check')}<span>${esc(f)}</span></span>`).join('')}</div>`
+    : ''
+  return `<div class="prem-proof" data-premium-proof>
+      <span class="prem-proof-ico">${icon('shield')}</span>
+      <div class="grow">
+        <div class="prem-proof-title">${icon('check')}<span>Premium is active on this PC — all Premium features are unlocked</span>${pill('Verified', 'ok')}</div>
+        <div class="prem-proof-meta">${bits.join('')}</div>
+        ${featsHtml}
+      </div>
+    </div>`
+}
+
 function render () {
   if (!root) return
   const active = !!(p && p.premium)
-  const compareRows = COMPARE.map(([label, free, prem]) => `<tr>
+  const compareRows = COMPARE.map(([label, free, prem]) => {
+    const premiumOnly = prem !== true
+    const unlocked = prem === true || active
+    const premCell = unlocked
+      ? `<span class="cmp yes">${icon('check')}<span>Included</span></span>`
+      : `<span class="cmp soon">${icon('star')}<span>Premium</span></span>`
+    return `<tr>
       <td>${esc(label)}</td>
       <td>${free ? `<span class="cmp yes">${icon('check')}<span>Included</span></span>` : `<span class="cmp no">—</span>`}</td>
-      <td>${prem === true ? `<span class="cmp yes">${icon('check')}<span>Included</span></span>` : `<span class="cmp soon">${icon('star')}<span>Premium · planned</span></span>`}</td>
-    </tr>`).join('')
+      <td${premiumOnly && active ? ' title="Unlocked by your active Premium licence"' : ''}>${premCell}</td>
+    </tr>`
+  }).join('')
 
   const topActions = active
     ? btn('Open your account dashboard', { act: 'dashboard', ico: 'globe' })
@@ -303,11 +355,15 @@ function render () {
       ${card({
         ico: 'layers',
         title: 'Free vs Premium',
-        right: `<span class="h-sub">core features are never locked</span>`,
+        right: active
+          ? `<span class="cmp yes prem-verified">${icon('check')}<span>Premium active — all features unlocked</span></span>`
+          : `<span class="h-sub">core features are never locked</span>`,
         flush: true,
-        body: `<div class="tbl-wrap"><table class="tbl cmp-tbl"><thead><tr><th>Feature</th><th style="width:150px">Free</th><th style="width:190px">Premium</th></tr></thead><tbody>${compareRows}</tbody></table></div>`,
+        body: `${proofBlock()}<div class="tbl-wrap"><table class="tbl cmp-tbl"><thead><tr><th>Feature</th><th style="width:150px">Free</th><th style="width:190px">Premium</th></tr></thead><tbody>${compareRows}</tbody></table></div>`,
       })}
-      ${note('info', 'Plans, prices and feature lists are managed centrally from the Local Server 7 Super Admin on the official website. <b>Everything already in Local Server 7 is Free</b> — features that ship stay unlocked for every user. The ★ Premium · planned rows are capabilities still in development that Premium will unlock when they ship.')}
+      ${note('info', active
+        ? 'Plans, prices and feature lists are managed centrally from the Local Server 7 Super Admin on the official website. <b>Your Premium licence is active on this PC</b> — the full Premium list above is unlocked and shown in green, with the licence proof at the top of the table. Everything already in Local Server 7 stays free for every user.'
+        : 'Plans, prices and feature lists are managed centrally from the Local Server 7 Super Admin on the official website. <b>Everything already in Local Server 7 is Free</b> — features that ship stay unlocked for every user. The ★ Premium rows are unlocked by an active Premium licence.')}
     </div>`
   root.dataset.page = 'premium'
 }
