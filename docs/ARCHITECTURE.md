@@ -333,6 +333,17 @@ crash mid-write cannot corrupt the settings.
   verification time and the `entitlement.features` carried by the signed payload, every Premium row
   reads **Included** (green) and the Premium plan-card feature list switches from ★ to green checks.
   Without Premium, Premium-only rows show ★ Premium and the proof strip is not rendered.
+- **Licence-state notice** (0.12.3): `refresh()` stores the validate answer's `reason` / `message`
+  when `valid:false` (`lastReason`, `lastMessage` in `usr/premium.json`) and `pollConnect()` stores
+  `warning.code` / `warning.message`; a successful activation or `clearAuth()` clears them.
+  `status()` exposes `notice: { reason, message }`, `premium.state` passes it through, and the
+  Premium page renders a banner for `license_suspended` / `license_expired` / `license_revoked` /
+  `device_limit_reached` / `no_license` / `device_not_activated` above the plan cards
+  (`noticeBox()`, `data-notice="<code>"`). The membership Licence row reads the raw status
+  (`suspended`, `expired`, `revoked`, `pending`). With several licences on one account the server
+  picks the licence for this device: bound licence while usable → usable licence already active on
+  this PC → usable licence with the longest validity, and a suspended / expired licence is reported
+  as such instead of "no licence".
 - The title bar (`ui/js/shell.js`) shows the gold **PREMIUM · owner name** pill as soon as
   `premium.state` reports Premium (key activation, account connect or a stored entitlement at boot);
   clicking it opens the Premium page. The Premium menu shows the same status line.

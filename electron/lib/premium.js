@@ -127,6 +127,7 @@ function state () {
     plan: active ? 'premium' : 'free',
     planName: active ? 'Premium' : 'Free',
     premium: active,
+    notice: active ? null : (lic.notice || null),
     billing,
     since: lic.connectedAt || null,
     expiresAt: active ? expires : null,

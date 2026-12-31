@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.12.3 - 2026-12-31
+
+### Changed
+- **The Premium page now says why Premium is not active.** When the licence server refuses Premium
+  the app keeps the server's real reason and shows it as a banner at the top of the page:
+  **Premium licence suspended** / **Premium licence expired** / **Premium licence revoked** /
+  **Device limit reached** — with the server's message (for example “Your Premium licence
+  LS7-RESX-••••-••••-QBYX is suspended — December. Premium stays locked on this PC until the
+  licence is restored. Contact support to get it back.”). Before, a suspended or expired licence
+  looked exactly like an account without any licence (“this account has no Premium licence yet”).
+- **Connecting an account whose licence is suspended / expired / revoked** shows “Account connected
+  — Premium licence is suspended” (or expired / revoked / device limit reached) instead of the
+  generic “Premium not activated” message.
+- The membership card's **Licence** row reads the real state — “Not active on this PC · the licence
+  is suspended / expired / revoked / not active yet”.
+
+### Fixed
+- **“Current plan: Free” while the account really owns Premium** — the licence check now follows
+  the licence server: with one or more licences on the account it binds this PC to the usable
+  licence picked by the server (already activated on this PC first, else the one with the longest
+  validity), reports the real reason when nothing is usable, and moves to another usable licence
+  automatically when the current one is suspended or expires. Pair with the website multi-licence
+  update: a second purchase issues a second licence key, every licence stays in My Licenses, and an
+  account can own several at once.
+
+### Under the hood
+- `electron/lib/license.js`: `setNotice()` stores `lastReason` / `lastMessage` from `refresh()`
+  (`valid:false` → `reason`, `message`) and `pollConnect()` (`warning.code` / `warning.message`);
+  cleared on a successful activation or `clearAuth()`. `status()` exposes `notice: { reason, message }`.
+- `electron/lib/premium.js`: `premium.state` passes `notice` through.
+- `ui/js/pages/premium.js`: `noticeBox()` banner (`data-notice="<code>"`), `pollOnce()` titles per
+  warning code, `reasonText()` understands raw licence statuses (`suspended`, `expired`, `revoked`, `pending`).
+
 ## 0.12.2 - 2026-12-31
 
 ### Changed

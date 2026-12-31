@@ -204,6 +204,19 @@ function clearAuth (st) {
   delete st.entitlement
   delete st.mode
   delete st.connectedAt
+  delete st.lastReason
+  delete st.lastMessage
+}
+
+/** Remember why the last licence check did not end in Premium (shown on the Premium page). */
+function setNotice (st, code, message) {
+  if (code) {
+    st.lastReason = String(code)
+    st.lastMessage = message ? String(message) : ''
+  } else {
+    delete st.lastReason
+    delete st.lastMessage
+  }
 }
 
 /* ----------------------------------------------------------- connect (PKCE) */
@@ -292,6 +305,7 @@ async function activateKey (rawKey) {
   st.lastCheckedAt = Date.now()
   st.lastStatus = 'ok'
   st.lastError = null
+  setNotice(st, null)
   save(st)
 
   await fetchAccount(st).catch(() => false)
@@ -381,6 +395,8 @@ async function pollConnect () {
     st.lastCheckedAt = Date.now()
     st.lastStatus = 'ok'
     st.lastError = null
+    const warn = d.warning || null
+    setNotice(st, warn && warn.code ? warn.code : null, warn ? warn.message : null)
     save(st)
     pending = null
 
@@ -442,6 +458,8 @@ async function refresh () {
     st.lastCheckedAt = Date.now()
     st.lastStatus = 'ok'
     st.lastError = null
+    if (d.valid === false) setNotice(st, d.reason || 'not_active', d.message || null)
+    else setNotice(st, null)
     save(st)
     await fetchAccount(st).catch(() => false)
     return { ok: true, state: status() }
@@ -519,6 +537,7 @@ function status () {
     connected: !!token,
     mode: st.mode || null,
     premium: active,
+    notice: active ? null : (st.lastReason ? { reason: st.lastReason, message: st.lastMessage || '' } : null),
     plan: active ? 'premium' : 'free',
     planName: active ? (lic && lic.plan_name ? lic.plan_name : 'Premium') : 'Free',
     ownerName: user ? user.name : null,

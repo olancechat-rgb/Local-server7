@@ -92,8 +92,32 @@ function reasonText (reason) {
     license_revoked: 'the licence was revoked',
     license_suspended: 'the licence is suspended',
     device_limit_reached: 'the device limit is reached',
+    suspended: 'the licence is suspended',
+    expired: 'the licence has expired',
+    revoked: 'the licence was revoked',
+    pending: 'the licence is not active yet',
   }
   return map[reason] || 'not active'
+}
+
+/** Banner for the last licence check when Premium is not active (why). */
+function noticeBox () {
+  if (!p || p.premium || !p.notice) return ''
+  const map = {
+    license_suspended: ['bad', 'Premium licence suspended'],
+    license_expired: ['bad', 'Premium licence expired'],
+    license_revoked: ['bad', 'Premium licence revoked'],
+    device_limit_reached: ['bad', 'Device limit reached'],
+    device_not_activated: ['info', 'Premium is not active on this PC'],
+    no_license: ['info', 'No Premium licence on this account yet'],
+  }
+  const hit = map[p.notice.reason] || ['info', 'Premium is not active on this PC']
+  const kind = hit[0]
+  const ico = kind === 'bad' ? 'error' : 'info'
+  return `<div class="note ${kind} prem-flash" role="status" data-notice="${esc(p.notice.reason || '')}">
+      <span class="ico">${icon(ico)}</span>
+      <div class="grow"><b>${esc(hit[1])}</b>${p.notice.message ? `<div class="prem-flash-text">${esc(p.notice.message)}</div>` : ''}</div>
+    </div>`
 }
 
 /* ------------------------------------------------------------------- plans */
@@ -323,7 +347,7 @@ function render () {
         <span class="ico">${icon('shield')}</span>
         <div class="grow"><b>${esc((p && p.policy && p.policy.headline) || 'Free stays fully usable — forever')}</b> ${esc((p && p.policy && p.policy.text) || '')}</div>
       </div>
-      ${flashBox()}
+      ${flashBox()}${flash ? '' : noticeBox()}
       ${!p
         ? card({ ico: 'star', title: 'Membership plans', body: emptyBox('refresh', 'Loading plans…', '') })
         : card({ ico: 'star', title: 'Membership plans', right: `<span class="h-sub">${active ? esc(p.billing) : 'Free forever · Premium $19 / Year'}</span>`, body: `<div class="plan-grid">${planCards()}</div>` })}
@@ -435,7 +459,13 @@ async function pollOnce () {
       flash = { kind: 'info', title: 'Account connected — no Premium licence on this account', text: res.warning.message || 'This account has no Premium licence yet. Free Edition stays fully usable.' }
       toast('Account connected — this account has no Premium licence', 'info', 5000)
     } else if (res.warning) {
-      flash = { kind: 'bad', title: 'Account connected — Premium not activated', text: res.warning.message || 'The licence could not be activated on this PC.' }
+      const titles = {
+        license_suspended: 'Account connected — Premium licence is suspended',
+        license_expired: 'Account connected — Premium licence has expired',
+        license_revoked: 'Account connected — Premium licence was revoked',
+        device_limit_reached: 'Account connected — device limit reached',
+      }
+      flash = { kind: 'bad', title: titles[res.warning.code] || 'Account connected — Premium not activated', text: res.warning.message || 'The licence could not be activated on this PC.', code: res.warning.code || '' }
     } else {
       flash = { kind: 'info', title: 'Account connected', text: res.message || '' }
     }
